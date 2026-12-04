@@ -2,7 +2,7 @@
 // Lifetime totals remain Player.points; no points/history rows are reset.
 export const competitionKey = "competition_structure";
 export type Cycle = { id: string; name: string; locked: boolean; startedAt: string | null; balances: Record<string, number> | null };
-export type BoardLayout = { cycleId: string; groupId: string | null; label: string; order: number };
+export type BoardLayout = { cycleId: string | null; groupId: string | null; label: string; order: number };
 export type Competition = { version: 1; currentCycleId: string; cycles: Cycle[]; groups: { id: string; name: string; cycleId: string; order: number }[]; boards: Record<string, BoardLayout>; tabOrder: string[] };
 export const divisions = ["Sinistcha", "Appletun", "Polteageist", "Alcremie"];
 export function defaultCompetition(): Competition {
@@ -20,30 +20,37 @@ export function parseCompetition(value?: string | null): Competition {
     if (cycle.id !== state.currentCycleId && cycle.balances === null) throw new Error("An archived cycle requires saved balances.");
     if (cycle.locked && cycle.balances === null) throw new Error("A locked cycle requires saved balances.");
   }
-  for (const board of Object.values(state.boards)) if (!ids.has(board.cycleId) || (board.groupId && !state.groups.some(group => group.id === board.groupId && group.cycleId === board.cycleId))) throw new Error("Invalid board grouping.");
+  for (const board of Object.values(state.boards)) if ((board.cycleId !== null && !ids.has(board.cycleId)) || (board.groupId && !state.groups.some(group => group.id === board.groupId && group.cycleId === board.cycleId))) throw new Error("Invalid board grouping.");
   return state;
 }
 export function boardLayout(state: Competition, board: { id: string; name: string }): BoardLayout {
   return state.boards[board.id] || { cycleId: state.cycles[0].id, groupId: null, label: /^(draft league)$/i.test(board.name.trim()) ? "Draft League · Season 1" : board.name, order: 1000 };
 }
-export function cyclePoints(state: Competition, cycle: Cycle, player: { id: string; points: number }): number {
-  if (cycle.balances !== null) return cycle.balances[player.id] || 0;
-  return player.points - state.cycles.reduce((sum, other) => sum + (other.balances?.[player.id] || 0), 0);
+export function standaloneTotals(state: Competition, transactions: { categoryId: string | null; playerId: string; amount: number }[]) {
+  const totals = new Map<string, number>();
+  for (const row of transactions) if (row.categoryId && state.boards[row.categoryId]?.cycleId === null) totals.set(row.playerId, (totals.get(row.playerId) || 0) + row.amount);
+  return totals;
 }
-export function hallPoints(state: Competition, player: { id: string; points: number }): number {
-  return state.cycles.filter(cycle => !cycle.locked).reduce((sum, cycle) => sum + cyclePoints(state, cycle, player), 0);
+export function cyclePoints(state: Competition, cycle: Cycle, player: { id: string; points: number }, standalone = 0): number {
+  if (cycle.balances !== null) return cycle.balances[player.id] || 0;
+  return player.points - standalone - state.cycles.reduce((sum, other) => sum + (other.balances?.[player.id] || 0), 0);
+}
+export function hallPoints(state: Competition, player: { id: string; points: number }, standalone = 0): number {
+  return standalone + state.cycles.filter(cycle => !cycle.locked).reduce((sum, cycle) => sum + cyclePoints(state, cycle, player, standalone), 0);
 }
 export function standings<T extends { id: string; points: number; name: string }>(players: T[], score: (player: T) => number) {
   return players.map(player => ({ ...player, lifetimePoints: player.points, points: score(player) }))
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)).map((player, index) => ({ ...player, rank: index + 1 }));
 }
-export function cycleEditable(state: Competition, id: string) {
+export function cycleEditable(state: Competition, id: string | null) {
+  if (id === null) return true;
   return id === state.currentCycleId && !state.cycles.find(cycle => cycle.id === id)?.locked;
 }
 export function navigation(state: Competition) {
   const entries = [
     { id: "hall", label: "Hall of Fame" },
     ...state.cycles.map(cycle => ({ id: `cycle:${cycle.id}`, label: `${cycle.name}${cycle.locked ? " · Locked" : ""}` })),
+    ...Object.entries(state.boards).filter(([,board])=>board.cycleId===null).sort(([,a],[,b])=>a.order-b.order).map(([id,board])=>({id:`board:${id}`,label:board.label})),
     { id: "players", label: "Players" }, { id: "games", label: "Mini Games" },
     { id: "history", label: "History" }, { id: "backup", label: "Backup" }, { id: "lifetime", label: "Lifetime Points" },
   ];

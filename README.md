@@ -83,8 +83,21 @@ All existing boards and points belong to Cycle 1. The existing Draft League boar
 
 Admin Controls → Cycles, Seasons & Tabs supports cycle renaming, manual lock/unlock, new-cycle rollover, creating future seasons/divisions and ordering main tabs, cycle sections and division boards. No cycle timer is used.
 
-Cycle snapshots live in the existing Setting row `competition_structure`; Player.points remains the authoritative lifetime total. The open cycle's total is lifetime minus all saved prior-cycle balances. Rollover saves balances for every player (including inactive players) and opens a zero-point cycle. Locking excludes the saved balance from the main Hall of Fame; unlocking an archived cycle includes it again without reopening its results for editing. A locked current cycle can be unlocked before further play, or followed by a manually created cycle. This preserves imported totals and general awards that do not have a board transaction.
+Cycle snapshots live in the existing Setting row `competition_structure`; Player.points remains the authoritative lifetime total. The open cycle's total is lifetime minus saved prior-cycle balances and standalone board points. Rollover saves balances for every player (including inactive players) and opens a zero-point cycle. Locking excludes the saved balance from the main Hall of Fame; unlocking an archived cycle includes it again without reopening its results for editing. A locked current cycle can be unlocked before further play, or followed by a manually created cycle. This preserves imported totals and general awards that do not have a board transaction.
 
 Archived-cycle boards and histories are read-only. Admin actions, imports and rollovers share a transaction advisory lock so concurrent awards cannot straddle a snapshot. Excel backups include a chunked Competition Structure sheet. Import preserves existing cycle structure/locks, can restore it into an unconfigured database, and rejects edits to archived points/results. New imported boards are assigned to the current open cycle. All image protections remain in force.
 
 Initial setup is the idempotent data-only `deploy/supabase/initialize-cycles.sql`, or the admin Set Up Cycle 1 & Season 2 action on an unconfigured database. Neither changes schema nor resets points. Test with `npm run test:competition` in addition to the existing media/import/backup suites.
+
+
+## Expandable competition navigation and standalone boards
+
+Cycle entries are expandable sections in both the header and Explore sidebar. Clicking a cycle opens its board dropdown and shows that cycle's Hall of Fame. Draft League · Season 2 is a nested expandable subsection containing the four division boards. Opening a season shows its division overview; selecting a division opens that board.
+
+Create Board and Edit Board include Cycle and optional Season / subsection selectors. None places a board at the same level as cycles. Changing placement preserves the board ID, images, matches, rosters and lifetime totals. Populated boards can move between the current open cycle and None; populated archived/locked boards cannot move to another cycle because their saved historical totals must remain intact.
+
+Standalone board points contribute to the main Hall of Fame and lifetime totals independently of cycle locks. They are excluded from cycle standings and rollover snapshots. Standalone awards remain available even if the current cycle is locked. General (non-board) points continue to belong to the current cycle. Imports and historical edit checks use the same distinction.
+
+`npm run test:board-placement` covers grouping, standalone totals, locking, later awards and moving back into the current cycle.
+
+Deployment note: the repository's 1.1 branch produces Preview deployments. A Preview succeeding does not update a separate Production deployment. When checking these features, use the deployment URL associated with the 1.1 commit.

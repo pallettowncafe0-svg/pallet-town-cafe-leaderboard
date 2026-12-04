@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db as database } from "@/lib/db";
-import { attachBoard, competitionLock, guardCompetitionMutation, readCompetition, writeCompetition } from "@/lib/competition-server";
+import { attachBoard, competitionLock, guardCompetitionMutation, readCompetition, writeCompetition, moveBoard } from "@/lib/competition-server";
 import { requireAdmin } from "@/lib/auth";
 import { boardLayout, cycleEditable } from "@/lib/competition";
 import { editedImage } from "@/lib/media";
@@ -71,7 +71,8 @@ async function rebuildPlayerPoints(playerId: string, tx: any, opening=0) {
   for (const transaction of transactions) {
     total += transaction.amount;
 
-    const archived=(current.startedAt&&new Date(transaction.createdAt)<new Date(current.startedAt))||(transaction.categoryId&&!cycleEditable(state,boardLayout(state,{id:transaction.categoryId,name:""}).cycleId));
+    const standalone=transaction.categoryId&&boardLayout(state,{id:transaction.categoryId,name:""}).cycleId===null;
+    const archived=!standalone&&((!transaction.categoryId&&current.startedAt&&new Date(transaction.createdAt)<new Date(current.startedAt))||(transaction.categoryId&&!cycleEditable(state,boardLayout(state,{id:transaction.categoryId,name:""}).cycleId)));
     if(!archived) await tx.pointTransaction.update({
       where: { id: transaction.id },
       data: { newTotal: total },
@@ -225,11 +226,12 @@ else if(action==="category.points") {
   }
   else if(action==="category.create") {
    const board=await db.category.create({data:{name:payload.name,description:payload.description||null,image:payload.image||null}});
-   await attachBoard(tx,board);
+   await attachBoard(tx,board,undefined,{cycleId:payload.cycleId,groupId:payload.groupId});
   }
   else if(action==="category.update") {
     const existing = await db.category.findUniqueOrThrow({where:{id:payload.id}});
     await db.category.update({where:{id:payload.id},data:{name:payload.name,description:payload.description||null,image:editedImage(payload.image, existing.image)}});
+    if(Object.prototype.hasOwnProperty.call(payload,"cycleId")) await moveBoard(tx,existing,payload.cycleId||null,payload.groupId||null);
     if(payload.name!==existing.name){const state=await readCompetition(tx);if(state.boards[payload.id]){state.boards[payload.id].label=String(payload.name).trim();await writeCompetition(tx,state);}}
   }
   else if(action==="category.duplicate") {
@@ -275,6 +277,7 @@ else if(action==="category.points") {
       where:{id:payload.id}
     })
   ]);
+  const state=await readCompetition(tx);delete state.boards[payload.id];state.tabOrder=state.tabOrder.filter(id=>id!==`board:${payload.id}`);await writeCompetition(tx,state);
 }
    else if(action==="match.create") { if(payload.winnerId===payload.loserId) throw new Error("Choose two different players"); await db.$transaction(async(tx)=>{ await tx.match.create({data:{categoryId:payload.categoryId,winnerId:payload.winnerId,loserId:payload.loserId,notes:payload.notes||null,playedAt:date(payload.playedAt)}}); await recalculateCategory(payload.categoryId,tx); }); }
    else if(action==="match.update") {

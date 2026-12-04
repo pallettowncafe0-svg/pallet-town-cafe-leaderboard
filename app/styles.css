@@ -759,3 +759,22 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .tab-sort-row span { flex:1;min-width:0;overflow-wrap:anywhere; }
 .tab-sort-row button { width:34px;min-height:34px;cursor:pointer; }
 .tab-sort-row button:disabled { opacity:.3;cursor:default; }
+
+/* Expandable competition hierarchy in the header and Explore sidebar. */
+.competition-navigation { gap:4px; min-width:0; }
+.sidebar-navigation { display:flex;flex-direction:column;flex:0; }
+.competition-navigation .tree-row { display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border-radius:7px;white-space:normal; }
+.sidebar-navigation .tree-row { width:100%;padding:11px 10px; }
+.sidebar-navigation .tree-root { width:100%; }
+.tree-children { margin:4px 0 8px 9px;padding-left:10px;border-left:1px solid #d7b15345; }
+.tree-season>.tree-row { font-size:12px; }
+.tree-children .tree-board { font-size:12px; }
+.competition-navigation .tree-toggle>span:first-child { min-width:0;overflow-wrap:anywhere; }
+.header-navigation { align-items:center;flex-wrap:wrap; }
+.header-navigation>.tree-root { position:relative; }
+.header-navigation .cycle-dropdown { position:absolute;top:100%;left:0;width:290px;max-width:85vw;max-height:70vh;overflow:auto;margin:4px 0 0;padding:10px;border:1px solid #d7b15345;border-radius:10px;background:#111511;box-shadow:0 12px 35px #0009;z-index:30; }
+.header-navigation .cycle-dropdown .tree-row { width:100%; }
+.header-navigation .division-dropdown { position:static; }
+.cycle-status { margin-bottom:20px; }
+@media(max-width:900px) { .header-navigation .cycle-dropdown { position:fixed;top:70px;left:16px;right:16px;width:auto;max-width:none; } }
+@media(max-width:700px) { .layout aside { display:flex; } .layout { grid-template-columns:1fr; } .layout aside { border-right:0;border-bottom:1px solid #ffffff20;padding:0 0 14px; } .sidebar-navigation { display:flex;flex-direction:column; } }

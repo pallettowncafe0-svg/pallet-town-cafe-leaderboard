@@ -45,9 +45,9 @@ export async function GET(request: NextRequest) {
     ]);
     const structure = await readCompetition(db);
     const current = structure.cycles.find(cycle => cycle.id === structure.currentCycleId)!;
-    const readOnly = (categoryId: string | null, createdAt?: Date) => !cycleEditable(structure,current.id)
+    const readOnly = (categoryId: string | null, createdAt?: Date) => categoryId&&boardLayout(structure,{id:categoryId,name:""}).cycleId===null ? false : !cycleEditable(structure,current.id)
       || !!(categoryId && !cycleEditable(structure,boardLayout(structure,{id:categoryId,name:""}).cycleId))
-      || !!(createdAt && current.startedAt && createdAt < new Date(current.startedAt));
+      || !!(!categoryId && createdAt && current.startedAt && createdAt < new Date(current.startedAt));
     return NextResponse.json({ items: points.slice(0, pageSize).map(point=>({...point,readOnly:readOnly(point.categoryId,point.createdAt)})), matches: matches.slice(0, pageSize).map(match=>({...match,readOnly:readOnly(match.categoryId)})), hasMorePoints: points.length > pageSize, hasMoreMatches: matches.length > pageSize }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load history.";

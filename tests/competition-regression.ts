@@ -24,7 +24,7 @@ const tx: any = {
     upsert: async ({ where, create }: any) => boards.find(board => board.name === where.name) || tx.category.create({ data: create }),
   },
   match: { findUniqueOrThrow: async () => ({ id: "old-match", categoryId: "draft" }) },
-  pointTransaction: { findUniqueOrThrow: async () => ({ id: "old-point", categoryId: "draft", createdAt: new Date("2026-01-01Z") }) },
+  pointTransaction: { findMany: async()=>[], findUniqueOrThrow: async () => ({ id: "old-point", categoryId: "draft", createdAt: new Date("2026-01-01Z") }) },
 };
 async function main() {
   assert.equal(hallPoints(defaultCompetition(), players[0]), 100, "All existing points belong to Cycle 1, including non-board points");

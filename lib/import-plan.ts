@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { simulateWorkbook } from "./import-workbook";
-import { boardLayout, competitionKey, cycleEditable, parseCompetition } from "./competition";
+import { boardLayout, competitionKey, cycleEditable, parseCompetition, standaloneTotals } from "./competition";
 
 // This allowlist is also used for database reads and writes. Media fields and
 // unrelated settings cannot enter an import plan, even through a legacy workbook.
@@ -169,15 +169,22 @@ export async function planImport(before: Snapshot, workbook: XLSX.WorkBook, mode
   if (structureBefore) {
     const structure = parseCompetition(after.setting.find(row=>row.key===competitionKey)?.value||structureBefore);
     const current = structure.cycles.find(cycle => cycle.id === structure.currentCycleId)!;
+    const beforeStandalone=standaloneTotals(structure,before.pointTransaction as any);
+    const afterStandalone=standaloneTotals(structure,after.pointTransaction as any);
     for (const change of changes) {
       const previous = before[change.model].find(row => (row.id || row.key) === change.id);
       const next = after[change.model].find(row => (row.id || row.key) === change.id);
-      if (change.model === "player" && change.fields.some(field => field.field === "points") && !cycleEditable(structure, current.id)) throw new Error("Import would change points in a locked cycle. Open a new cycle first.");
+      if (change.model === "player" && change.fields.some(field => field.field === "points") && !cycleEditable(structure, current.id) && ((next?.points||0)-(previous?.points||0))!==((afterStandalone.get(change.id)||0)-(beforeStandalone.get(change.id)||0))) throw new Error("Import would change points in a locked cycle. Open a new cycle first.");
       if (["match", "categoryRecord", "pointTransaction"].includes(change.model)) {
         for (const row of [previous, next].filter(Boolean)) {
-          if (!cycleEditable(structure, current.id) || (row!.categoryId && !cycleEditable(structure, boardLayout(structure, { id: row!.categoryId, name: "" }).cycleId)) || (change.model === "pointTransaction" && current.startedAt && new Date(row!.createdAt) < new Date(current.startedAt))) throw new Error("Import would modify locked or archived cycle results. Exclude those sheets or keep their records unchanged.");
+          if(row!.categoryId&&boardLayout(structure,{id:row!.categoryId,name:""}).cycleId===null)continue;
+          if (!cycleEditable(structure, current.id) || (row!.categoryId && !cycleEditable(structure, boardLayout(structure, { id: row!.categoryId, name: "" }).cycleId)) || (change.model === "pointTransaction" && !row!.categoryId && current.startedAt && new Date(row!.createdAt) < new Date(current.startedAt))) throw new Error("Import would modify locked or archived cycle results. Exclude those sheets or keep their records unchanged.");
         }
       }
+    }
+    if(current.locked)for(const player of after.player){
+      const preserved=structure.cycles.reduce((sum,cycle)=>sum+(cycle.balances?.[player.id]||0),0)+(afterStandalone.get(player.id)||0);
+      if(player.points!==preserved)throw new Error("Standalone point imports must include matching lifetime totals while the current cycle is locked.");
     }
     warnings.push("Cycle groups, saved standings and locks are preserved. Archived results cannot be changed by import.");
   }

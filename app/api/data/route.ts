@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/auth";
-import { boardLayout, competitionKey, cycleEditable, cyclePoints, hallPoints, navigation, parseCompetition, standings } from "@/lib/competition";
+import { boardLayout, competitionKey, cycleEditable, cyclePoints, hallPoints, navigation, parseCompetition, standings, standaloneTotals } from "@/lib/competition";
 import { rankPlayers, rankRecords } from "@/lib/rankings";
 import { getMediaMetadata, metadataMediaUrl, playerSelect, categorySelect } from "@/lib/leaderboard-data";
 
@@ -87,6 +87,7 @@ export async function GET() {
   ]);
 
   const competition = parseCompetition(competitionSetting?.value);
+  const standalone=standaloneTotals(competition,categoryTransactions);
   const mediaByKey = new Map(mediaMetadata.map(item => [`${item.type}:${item.id}`, item]));
   const imageURL = (type: string, id: string) => metadataMediaUrl(mediaByKey.get(`${type}:${id}`));
   const publicPlayer = (player: any) => ({
@@ -105,7 +106,7 @@ export async function GET() {
         : [],
 
       lifetimePoints: player.points,
-      hofPoints: hallPoints(competition,player),
+      hofPoints: hallPoints(competition,player,standalone.get(player.id)||0),
       lifetimeRank: index + 1,
       rank: index + 1,
     })
@@ -243,11 +244,11 @@ export async function GET() {
 
   const response = NextResponse.json({
     players,
-    hallPlayers: standings(players,player=>hallPoints(competition,{id:player.id,points:player.lifetimePoints})),
+    hallPlayers: standings(players,player=>hallPoints(competition,{id:player.id,points:player.lifetimePoints},standalone.get(player.id)||0)),
     competition,
     competitionInitialized: !!competitionSetting?.value,
     navigation: navigation(competition),
-    cycles: competition.cycles.map(cycle=>({...cycle,players:standings(players.filter(player=>cycle.balances===null||Object.prototype.hasOwnProperty.call(cycle.balances,player.id)),player=>cyclePoints(competition,cycle,{id:player.id,points:player.lifetimePoints}))})),
+    cycles: competition.cycles.map(cycle=>({...cycle,players:standings(players.filter(player=>cycle.balances===null||Object.prototype.hasOwnProperty.call(cycle.balances,player.id)),player=>cyclePoints(competition,cycle,{id:player.id,points:player.lifetimePoints},standalone.get(player.id)||0))})),
     categories,
     history: history.map(entry => ({
       ...entry,

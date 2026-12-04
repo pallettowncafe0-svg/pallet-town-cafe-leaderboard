@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { boardLayout, competitionKey, cycleEditable, cyclePoints, defaultCompetition, divisions, navigation, parseCompetition, type Competition } from "./competition";
+import { boardLayout, competitionKey, cycleEditable, cyclePoints, defaultCompetition, divisions, navigation, parseCompetition, standaloneTotals, type Competition } from "./competition";
 
 export async function readCompetition(tx: any): Promise<Competition> {
   return parseCompetition((await tx.setting.findUnique({ where: { key: competitionKey }, select: { value: true } }))?.value);
@@ -14,19 +14,36 @@ export async function competitionLock(tx: any) {
   // A concurrent award cannot slip between the snapshot and the new cycle.
   if (typeof tx.$executeRaw === "function") await tx.$executeRaw`SELECT pg_advisory_xact_lock(61204, 1)`;
 }
-export async function attachBoard(tx: any, board: { id: string; name: string }, source?: string) {
+export async function attachBoard(tx: any, board: { id: string; name: string }, source?: string, placement?: { cycleId?: string | null; groupId?: string | null }) {
   const state = await readCompetition(tx);
-  const current = state.cycles.find(cycle => cycle.id === state.currentCycleId)!;
-  if (!cycleEditable(state, current.id)) throw new Error("Open a new cycle before creating a board.");
-  state.boards[board.id] = { cycleId: current.id, groupId: null, label: board.name, order: Object.keys(state.boards).length };
-  if (source && state.boards[source]?.cycleId === current.id) state.boards[board.id].groupId = state.boards[source].groupId;
+  const target = placement?.cycleId === undefined ? state.currentCycleId : placement.cycleId || null;
+  if (target !== null && !state.cycles.some(cycle=>cycle.id===target)) throw new Error("Cycle not found.");
+  if (!cycleEditable(state, target)) throw new Error("Choose an open cycle or None for the new board.");
+  state.boards[board.id] = { cycleId: target, groupId: null, label: board.name, order: Object.keys(state.boards).length };
+  if (placement?.groupId) {
+    if(!state.groups.some(group=>group.id===placement.groupId&&group.cycleId===target))throw new Error("Choose a season from the selected cycle.");
+    state.boards[board.id].groupId=placement.groupId;
+  } else if (source && state.boards[source]?.cycleId === target) state.boards[board.id].groupId = state.boards[source].groupId;
   await writeCompetition(tx, state);
+}
+export async function moveBoard(tx: any, board: { id:string; name:string }, cycleId: string | null, groupId: string | null) {
+  const state=await readCompetition(tx), previous=boardLayout(state,board);
+  if(cycleId!==null&&!state.cycles.some(cycle=>cycle.id===cycleId))throw new Error("Cycle not found.");
+  if(cycleId===null)groupId=null;
+  if(groupId&&!state.groups.some(group=>group.id===groupId&&group.cycleId===cycleId))throw new Error("Choose a season from the selected cycle.");
+  if(previous.cycleId!==cycleId) {
+    const rows=await Promise.all([tx.pointTransaction.findMany({where:{categoryId:board.id},select:{id:true},take:1}),tx.match.findMany({where:{categoryId:board.id},select:{id:true},take:1}),tx.categoryRecord.findMany({where:{categoryId:board.id},select:{id:true},take:1})]);
+    if(rows.some(records=>records.length)&&(!cycleEditable(state,previous.cycleId)||!cycleEditable(state,cycleId)))throw new Error("Boards with existing results can move between the open cycle and None. Archived cycle results must stay preserved.");
+  }
+  state.boards[board.id]={...previous,cycleId,groupId};
+  await writeCompetition(tx,state);
 }
 export async function guardCompetitionMutation(tx: any, action: string, payload: any) {
   const state = await readCompetition(tx);
   const assertOpen = () => { if (!cycleEditable(state, state.currentCycleId)) throw new Error("The current cycle is locked. Unlock it or manually create a new cycle first."); };
   const assertBoard = (id: string) => { if (!cycleEditable(state, boardLayout(state, { id, name: "" }).cycleId)) throw new Error("This board belongs to a locked or archived cycle and is read-only."); };
-  if (["points", "category.points", "category.create", "category.duplicate"].includes(action)) assertOpen();
+  if (["points", "category.duplicate"].includes(action)) assertOpen();
+  if(action==="category.create"&&payload.cycleId!==""&&payload.cycleId!==null)assertOpen();
   if (action === "player.create" && Number(payload.points)) assertOpen();
   if (action === "player.update") {
     const existing = await tx.player.findUniqueOrThrow({ where: { id: payload.id }, select: { points: true } });
@@ -41,11 +58,12 @@ export async function guardCompetitionMutation(tx: any, action: string, payload:
     if (action === "match.update") assertBoard(payload.categoryId);
   }
   if (["points.update", "points.delete"].includes(action)) {
-    assertOpen();
     const point = await tx.pointTransaction.findUniqueOrThrow({ where: { id: payload.id }, select: { categoryId: true, createdAt: true } });
+    const standalone = point.categoryId && boardLayout(state,{id:point.categoryId,name:""}).cycleId===null;
+    if(!standalone)assertOpen();
     if (point.categoryId) assertBoard(point.categoryId);
     const current = state.cycles.find(cycle => cycle.id === state.currentCycleId)!;
-    if (current.startedAt && new Date(point.createdAt) < new Date(current.startedAt)) throw new Error("An archived point transaction is read-only.");
+    if (!point.categoryId && current.startedAt && new Date(point.createdAt) < new Date(current.startedAt)) throw new Error("An archived point transaction is read-only.");
   }
 }
 const name = (value: unknown) => {
@@ -59,7 +77,9 @@ export async function changeCompetition(tx: any, action: string, payload: any) {
     const cycle = state.cycles.find(cycle => cycle.id === id)!;
     if (cycle.balances === null) {
       const players = await tx.player.findMany({ select: { id: true, points: true } });
-      cycle.balances = Object.fromEntries(players.map((player: any) => [player.id, cyclePoints(state, cycle, player)]));
+      const transactions=await tx.pointTransaction.findMany({select:{categoryId:true,playerId:true,amount:true}});
+      const standalone=standaloneTotals(state,transactions);
+      cycle.balances = Object.fromEntries(players.map((player: any) => [player.id, cyclePoints(state, cycle, player, standalone.get(player.id)||0)]));
     }
   };
   if (action === "initialize") {

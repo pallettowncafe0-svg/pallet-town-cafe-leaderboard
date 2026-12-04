@@ -1,6 +1,7 @@
 "use client";
 import Backup from "./backup";
-import { CompetitionControls, CycleView } from "./cycles";
+import CompetitionNavigation from "./competition-navigation";
+import { BoardPlacement, CompetitionControls, CycleView, SeasonView } from "./cycles";
 import { defaultCompetition } from "@/lib/competition";
 import History from "./history";
 import { LoadingScreen, LoadingControls } from "./loading-screen";
@@ -679,7 +680,11 @@ useEffect(() => {
   [data.players,query]
  );
 
- const champion=(view==="lifetime"?data.players[0]:data.hallPlayers[0]) || null;
+ const activeCycleId=view.startsWith("cycle:")?view.slice(6):view.startsWith("season:")?data.competition.groups.find(group=>`season:${group.id}`===view)?.cycleId:view==="category"?data.categories.find(board=>board.id===selectedCategory?.id)?.cycleId:null;
+ const activeCycle=data.cycles.find(cycle=>cycle.id===activeCycleId);
+ const champion=(view==="lifetime"?data.players[0]:activeCycle?activeCycle.players[0]:data.hallPlayers[0]) || null;
+ const navigate=(id:string)=>setView(id);
+ const chooseBoard=(board:any)=>{setSelectedCategory(board);setView("category");};
  const stats={
   points:Number(champion?.points||0),
   battles:data.matches.length
@@ -950,17 +955,8 @@ useEffect(() => {
      </div>
     </button>
 
-    <nav>
-     {data.navigation.map(({id,label})=>
-      <button
-       key={id}
-       className={view===id?"active":""}
-       onClick={()=>setView(id)}
-      >
-       {label}
-      </button>
-     )}
-    </nav>
+    <CompetitionNavigation variant="header" structure={data.competition} categories={data.categories} view={view} selectedBoardId={selectedCategory?.id} onNavigate={navigate} onBoard={chooseBoard}/>
+
 
     <button
      className="admin"
@@ -980,6 +976,7 @@ useEffect(() => {
       {view==="hall"
        ?"Hall of Fame"
        :view==="lifetime"?"Lifetime Points"
+       :view.startsWith("season:")?(data.competition.groups.find(group=>`season:${group.id}`===view)?.name||"Season")
        :view.startsWith("cycle:")?(data.cycles.find(c=>`cycle:${c.id}`===view)?.name||"Cycle")
        :view==="battle"
         ?"Battle Leaderboards"
@@ -1024,7 +1021,8 @@ useEffect(() => {
     <aside>
 
      <p>EXPLORE</p>
-      {data.navigation.map(tab=><button key={tab.id} className={view===tab.id?"active":""} onClick={()=>setView(tab.id)}>{tab.label}</button>)}
+      <CompetitionNavigation structure={data.competition} categories={data.categories} view={view} selectedBoardId={selectedCategory?.id} onNavigate={navigate} onBoard={chooseBoard}/>
+
       {data.isAdmin&&<button onClick={()=>setModal("category")}>+ Create Board in Current Cycle</button>}
 
       <div className="aside-rule" />
@@ -1038,7 +1036,7 @@ useEffect(() => {
       <Hall
        players={data.hallPlayers.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))}
        title="Hall of Fame"
-       eyebrow="POINTS FROM UNLOCKED CYCLES"
+       eyebrow="ACTIVE CYCLES & INDEPENDENT BOARDS"
        query={query}
        setQuery={setQuery}
        choose={choosePlayer}
@@ -1053,6 +1051,8 @@ useEffect(() => {
       renderHall={(players,title,eyebrow)=><Hall players={players.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))} title={title} eyebrow={eyebrow} query={query} setQuery={setQuery} choose={choosePlayer} admin={data.isAdmin&&cycle.id===data.competition.currentCycleId&&!cycle.locked} open={setModal}/>}
       renderBoard={category=><Category category={category} players={data.players} choose={choosePlayer} admin={data.isAdmin} open={setModal} setSelectedCategory={setSelectedCategory}/>}
      />)}
+
+     {view.startsWith("season:")&&data.competition.groups.filter(group=>`season:${group.id}`===view).map(group=><SeasonView key={group.id} group={group} categories={data.categories} choose={chooseBoard}/>)}
 
      {view==="players"&&
       <Players
@@ -1171,7 +1171,7 @@ useEffect(() => {
   </main>
  );
 }
-function Hall({players,query,setQuery,choose,admin,open,title="Hall of Fame",eyebrow="POINTS FROM UNLOCKED CYCLES"}:any){
+function Hall({players,query,setQuery,choose,admin,open,title="Hall of Fame",eyebrow="ACTIVE CYCLES & INDEPENDENT BOARDS"}:any){
   return (
     <>
       <div className="section-head">
@@ -1258,6 +1258,7 @@ function Category({
           <p className="muted">{category.description}</p>{category.readOnly&&<p className="cycle-locked">Archived cycle · results are read-only.</p>}
         </div>
 
+        {admin && category.readOnly && <button className="button ghost" onClick={()=>openCategoryModal("edit-category")}>Edit Board</button>}
         {admin && !category.readOnly && (
           <div>
             <button
@@ -1812,7 +1813,7 @@ if (type === "category-points") {
     );
   }
 
-  if(type==="category")return <div className="modal"><form key="create-category-form" onSubmit={e=>submit(e,"category.create")}><h2>Create Battle Category</h2><input name="name" required defaultValue="" placeholder="Category name"/><textarea name="description" defaultValue="" placeholder="Description"/><button className="button">Create Category</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
+  if(type==="category")return <div className="modal"><form key="create-category-form" onSubmit={e=>submit(e,"category.create")}><h2>Create Battle Category</h2><input name="name" required defaultValue="" placeholder="Category name"/><textarea name="description" defaultValue="" placeholder="Description"/><BoardPlacement state={data.competition}/><button className="button">Create Category</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
 
 if(type==="edit-category") {
     const c=selected;
@@ -1837,6 +1838,7 @@ if(type==="edit-category") {
       <h2>Edit Battle Board</h2>
       <input name="name" required defaultValue={c.name||""} placeholder="Board name"/>
       <textarea name="description" placeholder="Description" defaultValue={c.description||""}/>
+      <BoardPlacement state={data.competition} board={c}/>
       <label className="field-label">Board image URL (optional)
         <input name="image" type="url" defaultValue={c.image?.startsWith("/api/media?")?"":(c.image||"")} placeholder="Image URL"/>
       </label>
@@ -1844,7 +1846,7 @@ if(type==="edit-category") {
       <label className="field-label">Or upload a board image
         <input name="imageFile" type="file" accept="image/*"/>
       </label>
-      <p className="muted">Changing the board does not alter its matches, points, or standings.</p>
+      <p className="muted">Names, images and board placement preserve the recorded matches, rosters and lifetime totals.</p>
       <button className="button">Save Board</button>
       <button type="button" className="link" onClick={close}>Cancel</button>
     </form></div>

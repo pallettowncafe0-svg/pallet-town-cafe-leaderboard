@@ -2,22 +2,20 @@
 import { useState } from "react";
 import { navigation, type Competition } from "@/lib/competition";
 
-export function CycleView({ cycle, categories, structure, renderHall, renderBoard }: any) {
-  const [selected, setSelected] = useState("hall");
-  const [division, setDivision] = useState("");
-  const boards = categories.filter((board: any) => board.cycleId === cycle.id).sort((a: any, b: any) => a.sortOrder - b.sortOrder);
-  const groups = structure.groups.filter((group: any) => group.cycleId === cycle.id).sort((a: any, b: any) => a.order - b.order);
-  const group = groups.find((group: any) => `group:${group.id}` === selected);
-  const children = group ? boards.filter((board: any) => board.groupId === group.id) : [];
-  const board = group ? children.find((board: any) => board.id === division) || children[0] : boards.find((board: any) => board.id === selected);
-  return <div className="cycle-view"><div className="section-head"><div><p className="eyebrow">COMPETITION CYCLE</p><h2>{cycle.name}</h2><p className="muted">{cycle.locked ? "Locked · excluded from the main Hall of Fame. Lifetime points and all results are preserved." : cycle.id !== structure.currentCycleId ? "Archived · included in the main Hall of Fame until locked." : "Current cycle · points count toward the main Hall of Fame."}</p></div></div>
-    <nav className="cycle-tabs" aria-label={`${cycle.name} sections`}><button className={selected === "hall" ? "active" : ""} onClick={() => setSelected("hall")}>Hall of Fame</button>{[
-      ...boards.filter((board: any) => !board.groupId).map((board: any) => ({ id: board.id, name: board.displayName, order: board.sortOrder })),
-      ...groups.map((group: any) => ({ ...group, id: `group:${group.id}` })),
-    ].sort((a, b) => a.order - b.order).map(item => <button key={item.id} className={selected === item.id ? "active" : ""} onClick={() => { setSelected(item.id); setDivision(""); }}>{item.name}</button>)}</nav>
-    {group && <><h3>{group.name}</h3><nav className="cycle-tabs division-tabs" aria-label="Divisions">{children.map((child: any) => <button key={child.id} className={board?.id === child.id ? "active" : ""} onClick={() => setDivision(child.id)}>{child.displayName}</button>)}</nav></>}
-    {selected === "hall" ? renderHall(cycle.players, `${cycle.name} · Hall of Fame`, "CYCLE POINTS") : board ? renderBoard(board) : <p className="empty">This section is empty.</p>}
-  </div>;
+export function CycleView({ cycle, structure, renderHall }: any) {
+  return <div className="cycle-view"><p className="muted cycle-status">{cycle.locked ? "Locked · excluded from the main Hall of Fame. Lifetime points and all results are preserved." : cycle.id !== structure.currentCycleId ? "Archived · included in the main Hall of Fame until locked." : "Current cycle · points count toward the main Hall of Fame."}</p>{renderHall(cycle.players, `${cycle.name} · Hall of Fame`, "CYCLE POINTS")}<p className="muted">Open a board or expand a season from this cycle's dropdown.</p></div>;
+}
+
+export function SeasonView({ group, categories, choose }: any) {
+  const divisions=categories.filter((board:any)=>board.groupId===group.id&&board.cycleId===group.cycleId).sort((a:any,b:any)=>a.sortOrder-b.sortOrder);
+  return <section><div className="section-head"><div><p className="eyebrow">DRAFT LEAGUE SEASON</p><h2>{group.name}</h2><p className="muted">Choose a division from the season dropdown or below.</p></div></div><div className="cards categories">{divisions.map((board:any)=><button key={board.id} className="category-card" onClick={()=>choose(board)}><i>DIVISION</i><strong>{board.displayName||board.name}</strong><b>{board.records?.length||0} competitors</b></button>)}</div></section>;
+}
+
+export function BoardPlacement({ state, board }: { state: Competition; board?: any }) {
+  const [cycleId,setCycleId]=useState<string>(board?board.cycleId||"":state.currentCycleId);
+  const [groupId,setGroupId]=useState<string>(board?.groupId||"");
+  const groups=state.groups.filter(group=>group.cycleId===cycleId);
+  return <><label className="field-label">Cycle<select name="cycleId" value={cycleId} onChange={event=>{setCycleId(event.target.value);setGroupId("");}}><option value="">None — separate section</option>{state.cycles.map(cycle=><option key={cycle.id} value={cycle.id}>{cycle.name}{cycle.locked?" (locked)":cycle.id!==state.currentCycleId?" (archived)":""}</option>)}</select></label><label className="field-label">Season / subsection<select name="groupId" value={groupId} disabled={!cycleId} onChange={event=>setGroupId(event.target.value)}><option value="">None — directly under {cycleId?"the cycle":"Explore"}</option>{groups.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</select></label><p className="muted">None places this board alongside the cycles. Its board points stay outside cycle standings and still count toward Hall of Fame and lifetime totals. Boards with archived results keep their original cycle.</p></>;
 }
 
 export function CompetitionControls({ state, categories, initialized, reload }: { state: Competition; categories: any[]; initialized: boolean; reload: () => Promise<any> }) {
@@ -38,7 +36,7 @@ export function CompetitionControls({ state, categories, initialized, reload }: 
     void change(action, { ids: next });
   }
   return <section className="competition-controls"><h3>Cycles, Seasons & Tabs</h3>
-    <p className="muted">Cycle totals cover all points. Locking a cycle removes its points from the main Hall of Fame while keeping its own standings, boards and lifetime totals. Archived boards remain read-only.</p>
+    <p className="muted">Cycle totals include their assigned boards and general awards. Boards set to None remain independent. Locking a cycle removes its points from the main Hall of Fame while keeping its own standings, boards and lifetime totals. Archived boards remain read-only.</p>
     {!initialized && <button className="button" disabled={busy} onClick={() => void change("initialize")}>Set Up Cycle 1 & Season 2</button>}
     <fieldset disabled={busy}>
       {state.cycles.map(cycle => <article className="cycle-setting" key={cycle.id}><form key={`${cycle.id}:${cycle.name}`} onSubmit={event => { event.preventDefault(); void change("cycle.rename", { id: cycle.id, name: new FormData(event.currentTarget).get("name") }); }}><label>Cycle name<input name="name" defaultValue={cycle.name} required maxLength={100}/></label><button className="button secondary">Rename</button></form><p>{cycle.id === state.currentCycleId ? "Current cycle" : "Archived cycle"} · {cycle.locked ? "Locked" : "Included in Hall of Fame"}</p><button type="button" className="button secondary" onClick={() => void change("cycle.lock", { id: cycle.id, locked: !cycle.locked })}>{cycle.locked ? "Unlock / Include in Hall of Fame" : "Lock / Exclude from Hall of Fame"}</button>
