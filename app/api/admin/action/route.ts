@@ -4,6 +4,9 @@ import { attachBoard, competitionLock, guardCompetitionMutation, readCompetition
 import { requireAdmin } from "@/lib/auth";
 import { boardLayout, cycleEditable } from "@/lib/competition";
 import { editedImage } from "@/lib/media";
+import { canonicalRoster } from "@/lib/pokemon-catalog";
+import { getSpriteCatalog } from "@/lib/pokemon-catalog-server";
+import { recordBulkMatches } from "@/lib/bulk-match-server";
 const date = (value?:string) => value ? new Date(value) : new Date();
 
 async function recalculateCategory(categoryId: string, tx: any) {
@@ -36,7 +39,7 @@ const [matches, existingRecords] = await Promise.all([
   })
 ]);
  const pokemonByPlayer = new Map(existingRecords.map((record:any)=>[record.playerId, record.pokemon]));
- const totals = new Map<string,{wins:number;losses:number}>();
+ const totals = new Map<string,{wins:number;losses:number}>(existingRecords.map((record:any)=>[record.playerId,{wins:0,losses:0}]));
  for (const match of matches) {
   const winner = totals.get(match.winnerId) || {wins:0,losses:0};
   winner.wins += 1;
@@ -91,8 +94,10 @@ function isAdminError(error: unknown) {
 
 export async function POST(request:NextRequest) {
  try { await requireAdmin(); const {action,payload={}}=await request.json();
+  if(action==="pokemon.set")payload.pokemon=canonicalRoster(payload.pokemon,(await getSpriteCatalog()).entries);
   return await database.$transaction(async (tx) => {
    await competitionLock(tx);
+   if(action==="match.bulk")return NextResponse.json({ok:true,...await recordBulkMatches(tx,payload,recalculateCategory)});
    await guardCompetitionMutation(tx,action,payload);
    // Reuse the existing helpers on this single transaction/connection.
    const db: any = new Proxy(tx, {get(target,prop){
@@ -297,7 +302,7 @@ else if(action==="category.points") {
     });
    }
   else if(action==="pokemon.set") {
-    const list=(payload.pokemon||[]).filter((name:string)=>String(name||"").trim()).slice(0,6);
+    const list=payload.pokemon;
     if(payload.boardId==="hall") {
       await db.player.update({where:{id:payload.playerId},data:{hallPokemon:JSON.stringify(list)}});
     } else {

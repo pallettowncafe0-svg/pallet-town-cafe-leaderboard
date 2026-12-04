@@ -1,5 +1,8 @@
 "use client";
 import Backup from "./backup";
+import MatchRecorder from "./match-recorder";
+import { PokemonPicker, PokemonSprites, PokemonCatalogContext } from "./pokemon";
+import type { SpriteEntry } from "@/lib/pokemon-catalog";
 import CompetitionNavigation from "./competition-navigation";
 import MobileNavigation from "./mobile-navigation";
 import { useScrollLock } from "./use-scroll-lock";
@@ -51,185 +54,6 @@ function Avatar({
     </span>
   );
 }
-
-function parsePokemonValue(value:string) {
-  const raw=String(value||"");
-  const shiny=raw.endsWith("|shiny");
-  return {
-    name:shiny?raw.slice(0,-6):raw,
-    shiny,
-  };
-}
-
-function showdownNames(value:string) {
-  const raw=parsePokemonValue(value).name.trim().toLowerCase();
-  if(!raw)return [];
-
-  const base=raw
-    .replace(/[’']/g,"")
-    .replace(/\s+/g,"-")
-    .replace(/-+/g,"-");
-
-  const names=[base];
-  const add=(name:string)=>{if(name&&!names.includes(name))names.push(name)};
-
-  if(base.endsWith("-mega-x"))add(base.replace(/-mega-x$/,"-megax"));
-  if(base.endsWith("-mega-y"))add(base.replace(/-mega-y$/,"-megay"));
-  if(base.endsWith("-mega"))add(base.replace(/-mega$/,"-mega"));
-  if(base.endsWith("-male"))add(base.replace(/-male$/,"-m"));
-  if(base.endsWith("-female"))add(base.replace(/-female$/,"-f"));
-
-  const aliases:Record<string,string>={
-    "meowstic-male":"meowstic-m",
-    "meowstic-female":"meowstic-f",
-    "indeedee-male":"indeedee",
-    "indeedee-female":"indeedee-f",
-    "basculegion-male":"basculegion",
-    "basculegion-female":"basculegion-f",
-    "urshifu-single-strike":"urshifu",
-    "urshifu-rapid-strike":"urshifu-rapidstrike",
-    "keldeo-ordinary":"keldeo",
-    "keldeo-resolute":"keldeo-resolute",
-    "mimikyu-disguised":"mimikyu",
-    "mimikyu-busted":"mimikyu-busted",
-    "eiscue-ice":"eiscue",
-    "eiscue-noice":"eiscue-noice",
-    "darmanitan-standard":"darmanitan",
-    "darmanitan-galar-standard":"darmanitan-galar",
-    "darmanitan-galar-zen":"darmanitan-galar-zen",
-    "gimmighoul-chest":"gimmighoul",
-    "gimmighoul-roaming":"gimmighoul-roaming",
-    "ogerpon-teal-mask":"ogerpon",
-    "ogerpon-wellspring-mask":"ogerpon-wellspring",
-    "ogerpon-hearthflame-mask":"ogerpon-hearthflame",
-    "ogerpon-cornerstone-mask":"ogerpon-cornerstone",
-  };
-  if(aliases[base])add(aliases[base]);
-
-  return names;
-}
-
-function pokemonSpriteUrl(value:string, shiny:boolean, candidate=0) {
-  const names=showdownNames(value);
-  const name=names[candidate]||names[0]||"";
-  if(!name)return "";
-  return `https://play.pokemonshowdown.com/sprites/${shiny?"ani-shiny":"ani"}/${name}.gif`;
-}
-
-function PokemonPicker({
-  name,
-  options,
-  initialValue = "",
-}: {
-  name: string;
-  options: string[];
-  initialValue?: string;
-}) {
-  const initial=parsePokemonValue(initialValue);
-  const [query,setQuery]=useState(initial.name);
-  const [shiny,setShiny]=useState(initial.shiny);
-
-  useEffect(()=>{
-    const next=parsePokemonValue(initialValue);
-    setQuery(next.name);
-    setShiny(next.shiny);
-  },[initialValue]);
-
-  const filtered=useMemo(()=>{
-    const value=query.trim().toLowerCase();
-    if(!value)return options.slice(0,30);
-    return options.filter(pokemon=>pokemon.toLowerCase().includes(value)).slice(0,30);
-  },[options,query]);
-
-  const storedValue=query.trim()?`${query.trim()}${shiny?"|shiny":""}`:"";
-
-  return (
-    <label className="pokemon-picker">
-      <span>{name.replace("p","Pokémon ")}</span>
-      <input
-        list={`${name}-options`}
-        value={query}
-        onChange={event=>setQuery(event.target.value)}
-        placeholder="Search Pokémon..."
-        autoComplete="off"
-      />
-      <input type="hidden" name={name} value={storedValue}/>
-      <datalist id={`${name}-options`}>
-        {filtered.map(pokemon=><option key={pokemon} value={pokemon}/>)}
-      </datalist>
-      <div className="pokemon-variant-toggle">
-        <button
-          type="button"
-          className={`variant-button${!shiny?" active":""}`}
-          onClick={()=>setShiny(false)}
-        >
-          Normal
-        </button>
-        <button
-          type="button"
-          className={`variant-button${shiny?" active":""}`}
-          onClick={()=>setShiny(true)}
-        >
-          Shiny
-        </button>
-      </div>
-      {query.trim() ? (
-        <div className="pokemon-picker-preview">
-          <img
-            src={pokemonSpriteUrl(query,shiny)}
-            alt={`${query}${shiny?" shiny":""}`}
-            onError={event=>{
-              const current=Number(event.currentTarget.dataset.candidate||"0");
-              const next=current+1;
-              const urls=showdownNames(query);
-              if(next<urls.length){
-                event.currentTarget.dataset.candidate=String(next);
-                event.currentTarget.src=pokemonSpriteUrl(query,shiny,next);
-              } else {
-                event.currentTarget.style.visibility="hidden";
-              }
-            }}
-          />
-        </div>
-      ) : null}
-    </label>
-  );
-}
-
-function PokemonSprites({ pokemon, compact=false }: { pokemon: string[]; compact?: boolean }) {
-  if(!pokemon?.length)return null;
-  return (
-    <div className={`pokemon-sprites${compact ? " compact" : ""}`}>
-      {Array.from({length:6},(_,index)=>{
-        const value=pokemon[index];
-        const parsed=parsePokemonValue(value||"");
-        return (
-          <span className="pokemon-slot" key={`${value||"empty"}-${index}`}>
-            {parsed.name ? (
-              <img
-                src={pokemonSpriteUrl(value,parsed.shiny)}
-                alt={`${parsed.name}${parsed.shiny?" shiny":""}`}
-                title={`${parsed.name}${parsed.shiny?" (Shiny)":""}`}
-                onError={event=>{
-                  const current=Number(event.currentTarget.dataset.candidate||"0");
-                  const next=current+1;
-                  const urls=showdownNames(value);
-                  if(next<urls.length){
-                    event.currentTarget.dataset.candidate=String(next);
-                    event.currentTarget.src=pokemonSpriteUrl(value,parsed.shiny,next);
-                  } else {
-                    event.currentTarget.style.visibility="hidden";
-                  }
-                }}
-              />
-            ) : null}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 
 type GamePokemon = {
   id:number;
@@ -599,7 +423,7 @@ const [selectedPlayer,setSelectedPlayer]=useState<any>(null);
 const [selectedCategory,setSelectedCategory]=useState<any>(null);
 const [selectedMatch,setSelectedMatch]=useState<any>(null);
 const [selectedTransaction,setSelectedTransaction]=useState<any>(null);
-const [pokemonOptions,setPokemonOptions]=useState<string[]>([]);
+const [pokemonOptions,setPokemonOptions]=useState<SpriteEntry[]>([]);
 const [modal,setModal]=useState<string|null>(null);
 const [editingCycleId,setEditingCycleId]=useState<string|null>(null);
 useScrollLock(Boolean(modal||editingCycleId||(selectedPlayer&&data.players.some(player=>player.id===selectedPlayer.id))));
@@ -647,18 +471,10 @@ useEffect(() => {
   }catch{}
   void startLoading();
 
-  fetch("https://pokeapi.co/api/v2/pokemon?limit=2000")
-    .then(response => response.json())
-    .then(result => {
-      const names = Array.isArray(result?.results)
-        ? result.results.map((item: any) => item.name)
-        : [];
-
-      setPokemonOptions(names);
-    })
-    .catch(() => {
-      setPokemonOptions([]);
-    });
+  fetch("/api/pokemon")
+    .then(response=>{if(!response.ok)throw new Error("Sprite catalog unavailable");return response.json();})
+    .then(result=>setPokemonOptions(Array.isArray(result.entries)?result.entries:[]))
+    .catch(()=>setPokemonOptions([]));
 }, []);
 
  const api=async(action:string,payload:any={})=>{
@@ -674,7 +490,7 @@ useEffect(() => {
 
   await load();
   setModal(null);
-  setNotice("Saved successfully.");
+  setNotice(result.message||"Saved successfully.");
  };
 
  const choosePlayer=(candidate:any)=>{
@@ -736,7 +552,7 @@ useEffect(() => {
 
  if(boot!=="ready")return <LoadingScreen key={loadingConfig.image||"default"} config={loadingConfig} error={boot==="error"} retry={()=>void startLoading()}/>;
  return (
-  <main className={`site${view==="games"?" games-view":""}`} style={background}>
+  <PokemonCatalogContext.Provider value={pokemonOptions}><main className={`site${view==="games"?" games-view":""}`} style={background}>
    <style>{`
     input[type="date"]::-webkit-calendar-picker-indicator {
       filter: invert(1) brightness(0.8);
@@ -1191,7 +1007,7 @@ useEffect(() => {
   {notice}
  </div>
 }
-  </main>
+  </main></PokemonCatalogContext.Provider>
  );
 }
 function Hall({players,query,setQuery,choose,admin,open,title="Hall of Fame",eyebrow="ACTIVE CYCLES & INDEPENDENT BOARDS"}:any){
@@ -1443,7 +1259,7 @@ function Modal({
  reloadLoading,
  selectedPlayer,
  selectedCategory,
-}:any){const [reason,setReason]=useState(""); const [pokemonTarget,setPokemonTarget]=useState(""); const [pokemonPlayerTarget,setPokemonPlayerTarget]=useState(""); const [matchCategoryTarget,setMatchCategoryTarget]=useState(""); useEffect(()=>{if(type==="pokemon"){setPokemonTarget(selectedCategory?.id||"hall");setPokemonPlayerTarget(selectedPlayer?.id||"");}if(type==="match"){setMatchCategoryTarget(selectedCategory?.id||"");}if(type==="points"||type==="category-points"){setReason("");}},[type,selectedCategory?.id,selectedPlayer?.id]); const selectedRoster=useMemo(()=>{if(!pokemonPlayerTarget)return []; if(pokemonTarget==="hall"){const player=data.players.find((p:any)=>p.id===pokemonPlayerTarget);return Array.isArray(player?.hallPokemon)?player.hallPokemon:[];} const category=data.categories.find((c:any)=>c.id===pokemonTarget); const record=category?.records?.find((r:any)=>r.playerId===pokemonPlayerTarget); return Array.isArray(record?.pokemon)?record.pokemon:[];},[data.players,data.categories,pokemonTarget,pokemonPlayerTarget]); const submit=async(e:FormEvent<HTMLFormElement>,action:string)=>{e.preventDefault();const f=new FormData(e.currentTarget),p=Object.fromEntries(f);try{await api(action,p)}catch(err){alert(err instanceof Error?err.message:"Unable to save")}}; if(type==="login")return <div className="modal"><form onSubmit={async e=>{e.preventDefault();const r=await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:new FormData(e.currentTarget).get("password")})});if(r.ok){await reload();close()}else {const result=await r.json().catch(()=>({}));alert(result.error||"Admin login failed. Please try again.")}}}><h2>Admin Sign In</h2><p>Protected actions are server-verified.</p><input name="password" type="password" required placeholder="Admin password"/><button className="button">Sign in</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
+}:any){const [reason,setReason]=useState(""); const [pokemonTarget,setPokemonTarget]=useState(""); const [pokemonPlayerTarget,setPokemonPlayerTarget]=useState(""); useEffect(()=>{if(type==="pokemon"){setPokemonTarget(selectedCategory?.id||"hall");setPokemonPlayerTarget(selectedPlayer?.id||"");}if(type==="points"||type==="category-points"){setReason("");}},[type,selectedCategory?.id,selectedPlayer?.id]); const selectedRoster=useMemo(()=>{if(!pokemonPlayerTarget)return []; if(pokemonTarget==="hall"){const player=data.players.find((p:any)=>p.id===pokemonPlayerTarget);return Array.isArray(player?.hallPokemon)?player.hallPokemon:[];} const category=data.categories.find((c:any)=>c.id===pokemonTarget); const record=category?.records?.find((r:any)=>r.playerId===pokemonPlayerTarget); return Array.isArray(record?.pokemon)?record.pokemon:[];},[data.players,data.categories,pokemonTarget,pokemonPlayerTarget]); const submit=async(e:FormEvent<HTMLFormElement>,action:string)=>{e.preventDefault();const f=new FormData(e.currentTarget),p=Object.fromEntries(f);try{await api(action,p)}catch(err){alert(err instanceof Error?err.message:"Unable to save")}}; if(type==="login")return <div className="modal"><form onSubmit={async e=>{e.preventDefault();const r=await fetch("/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:new FormData(e.currentTarget).get("password")})});if(r.ok){await reload();close()}else {const result=await r.json().catch(()=>({}));alert(result.error||"Admin login failed. Please try again.")}}}><h2>Admin Sign In</h2><p>Protected actions are server-verified.</p><input name="password" type="password" required placeholder="Admin password"/><button className="button">Sign in</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
   if (type === "control") {
     return (
       <div className="modal">
@@ -1876,7 +1692,7 @@ if(type==="edit-category") {
   }
 if(type==="duplicate-category") { const c=selected; return <div className="modal"><form onSubmit={e=>submit(e,"category.duplicate")}><h2>Duplicate Battle Board</h2><p className="muted">Creates a new empty board using this board's name, description, and image. Matches, points, and standings are not copied.</p><input name="id" type="hidden" value={c?.id||""}/><input name="name" required defaultValue={`${c?.name||""} Copy`} placeholder="New board name"/><button className="button">Duplicate Board</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>}
 if(type==="delete-category")return <div className="modal"><form onSubmit={e=>{e.preventDefault();api("category.delete",{id:selected.id})}}><h2>Delete Battle Category?</h2><p className="muted">This will permanently delete the current battle category and its battle records.</p><button className="button danger">Delete Category</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
- if(type==="match")return <div className="modal"><form onSubmit={e=>submit(e,"match.create")}><h2>Record Battle</h2><label>Battle board<select name="categoryId" required value={matchCategoryTarget} onChange={e=>setMatchCategoryTarget(e.target.value)}><option value="">Select battle board</option>{data.categories.filter((c:any)=>!c.readOnly).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><select name="winnerId" required><option value="">Winner</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select><select name="loserId" required><option value="">Loser</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select><input name="playedAt" type="date"/><textarea name="notes" placeholder="Match notes (optional)"/><button className="button">Record Battle</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
+ if(type==="match")return <MatchRecorder data={data} selectedCategory={selectedCategory} api={api} close={close}/>;
   if(type==="edit-match"){const m=selected;return <div className="modal"><form onSubmit={e=>submit(e,"match.update")}><h2>Edit Battle</h2><input type="hidden" name="id" value={m.id}/><label>Battle category<select name="categoryId" required defaultValue={m.categoryId}>{data.categories.filter((c:any)=>!c.readOnly).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Winner<select name="winnerId" required defaultValue={m.winnerId}><option value="">Select winner</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select></label><label>Loser<select name="loserId" required defaultValue={m.loserId}><option value="">Select loser</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select></label><label>Date played<input name="playedAt" type="date" required defaultValue={new Date(m.playedAt).toISOString().slice(0,10)}/></label><textarea name="notes" defaultValue={m.notes||""} placeholder="Match notes (optional)"/><button className="button">Save Battle</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>}
   if(type==="delete-match")return <div className="modal"><form onSubmit={e=>{e.preventDefault();api("match.delete",{id:selected.id})}}><h2>Delete this battle?</h2><p>This removes the recorded match and rebuilds the category standings from the remaining match history.</p><button className="danger">Confirm deletion</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
  if (type === "pokemon") {
@@ -1889,7 +1705,7 @@ if(type==="delete-category")return <div className="modal"><form onSubmit={e=>{e.
             const boardId = String(form.get("boardId") || "");
             const playerId = String(form.get("playerId") || "");
             const pokemon = [1, 2, 3, 4, 5, 6].map((n) => form.get(`p${n}`));
-            void api("pokemon.set", { boardId, playerId, pokemon });
+            void api("pokemon.set", { boardId, playerId, pokemon }).catch(error=>alert(error instanceof Error?error.message:"Could not save roster."));
           }}
         >
           <h2>Set Pokémon Roster</h2>

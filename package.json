@@ -15,7 +15,10 @@
     "test:competition": "node --import tsx tests/competition-regression.ts",
     "test:board-placement": "node --import tsx tests/board-placement-regression.ts",
     "test:cycle-edit": "node --import tsx tests/cycle-edit-regression.ts",
-    "test:cycle-navigation": "node --import tsx tests/cycle-navigation-regression.ts"
+    "test:cycle-navigation": "node --import tsx tests/cycle-navigation-regression.ts",
+    "test:bulk-matches": "node --import tsx tests/bulk-matches-regression.ts",
+    "test:pokemon-catalog": "node --import tsx tests/pokemon-catalog-regression.ts",
+    "sprites:update": "node --import tsx scripts/update-pokemon-catalog.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

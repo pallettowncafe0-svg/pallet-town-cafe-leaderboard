@@ -49,7 +49,7 @@ export async function guardCompetitionMutation(tx: any, action: string, payload:
     const existing = await tx.player.findUniqueOrThrow({ where: { id: payload.id }, select: { points: true } });
     if (Number(payload.points) !== existing.points) assertOpen();
   }
-  if (["category.points", "match.create"].includes(action)) assertBoard(payload.categoryId);
+  if (["category.points", "match.create", "match.bulk"].includes(action)) assertBoard(payload.categoryId);
   if (action === "category.delete") assertBoard(payload.id);
   if (action === "pokemon.set" && payload.boardId !== "hall") assertBoard(payload.boardId);
   if (["match.update", "match.delete"].includes(action)) {
