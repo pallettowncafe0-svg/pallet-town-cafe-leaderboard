@@ -59,7 +59,7 @@ export default function History({ items, matches, admin, open, choose, selectTra
     </section>;
   }
   return <><div className="section-head"><div><p className="eyebrow">PERMANENT RECORDS</p><h2>Activity History</h2></div></div>
-    <div className="history-filters"><label>Search history<input type="search" placeholder="Player, IGN, category, reason or points…" value={query} onChange={event => setQuery(event.target.value)} /></label><label>History type<select value={type} onChange={event => setType(event.target.value)}><option value="all">Points & Matches</option><option value="points">Points only</option><option value="matches">Matches only</option></select></label>{query && <button type="button" className="link" onClick={() => setQuery("")}>Clear Search</button>}</div>
+    <div className="history-filters"><label>Search history<input type="search" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" placeholder="Player, IGN, category, reason or points…" value={query} onChange={event => setQuery(event.target.value)} /></label><label>History type<select value={type} onChange={event => setType(event.target.value)}><option value="all">Points & Matches</option><option value="points">Points only</option><option value="matches">Matches only</option></select></label>{query && <button type="button" className="link" onClick={() => setQuery("")}>Clear Search</button>}</div>
     {busy && <p role="status">Searching history…</p>}{error && <p role="alert" className="import-error">{error} <button type="button" className="link" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
     {type !== "matches" && section("points", page.items, page.hasMorePoints)}{type !== "points" && section("matches", page.matches, page.hasMoreMatches)}
   </>;

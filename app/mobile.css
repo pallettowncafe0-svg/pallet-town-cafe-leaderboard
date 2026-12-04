@@ -1,0 +1,134 @@
+/* Mobile-native platform fixes: retain zoom and document scrolling while making controls feel immediate. */
+html { scrollbar-gutter:stable;color-scheme:dark; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%; }
+button,a,[role="button"] { touch-action:manipulation; }
+button,[role="button"],a.button { -webkit-user-select:none;user-select:none;-webkit-touch-callout:none; }
+button:not(:disabled):active,a.button:active { filter:brightness(.8); }
+.site { min-height:100dvh;padding-bottom:calc(32px + env(safe-area-inset-bottom,0px)); }
+.site header { padding-left:max(4vw,28px,env(safe-area-inset-left,0px));padding-right:max(4vw,28px,env(safe-area-inset-right,0px));padding-top:env(safe-area-inset-top,0px);min-height:calc(74px + env(safe-area-inset-top,0px));height:auto; }
+.site .hero,.site .layout { padding-left:max(4vw,28px,env(safe-area-inset-left,0px));padding-right:max(4vw,28px,env(safe-area-inset-right,0px)); }
+.mobile-menu-trigger,.admin-icon { display:none; }
+.mobile-menu-overlay { position:fixed;inset:0;z-index:25;background:#000a; }
+.mobile-menu-panel { width:min(390px,92vw);height:100dvh;overflow-y:auto;overscroll-behavior:contain;background:#111110;border-right:1px solid #39362e;padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); }
+.mobile-menu-heading,.admin-panel-heading { display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px; }
+.mobile-menu-heading h2 { margin:0;font-size:32px; }
+.mobile-menu-close { display:inline-grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border:1px solid #504937;border-radius:12px;background:#24221c;color:#eeeae1;font-size:28px;line-height:1; }
+.mobile-menu-hint { color:#aaa59a;font-size:13px;line-height:1.5;margin-bottom:20px; }
+.mobile-navigation { display:flex;flex-direction:column; }
+.mobile-navigation .tree-row { width:100%;min-height:48px;padding:12px;text-align:left;font-size:15px; }
+.mobile-navigation .tree-row.active { color:#f5cf71;background:#d8b76b14; }
+.mobile-navigation .tree-children { margin-left:12px; }
+.mobile-navigation .tree-board { font-size:14px; }
+/* Contain scroll in overlays so a long admin panel does not move the page underneath. */
+.site .modal { z-index:20;padding:16px;overflow:hidden; }
+.site .modal>form,.admin-panel { max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:20px; }
+.admin-panel { width:min(720px,100%);min-width:0;padding:24px;border:1px solid #39362e;border-radius:16px;background:#121211;box-shadow:0 25px 70px #000; }
+.admin-panel-heading { position:sticky;top:-24px;margin:-24px -24px 24px;padding:16px 24px;background:#121211;z-index:1;border-bottom:1px solid #39362e; }
+.admin-panel-heading h2 { margin:0; }
+.site .admin-panel form { width:100%;max-width:100%;max-height:none;overflow:visible;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none; }
+.admin-panel h3 { margin-top:28px; }
+.site .drawer { height:100dvh;overscroll-behavior:contain;padding-top:calc(70px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px)); }
+.site .drawer .x { top:calc(16px + env(safe-area-inset-top,0px));width:44px;height:44px; }
+.site .toast { bottom:calc(20px + env(safe-area-inset-bottom,0px)); }
+/* Coarse-pointer inputs must stay at 16px to prevent Safari focus zoom. */
+@media (any-pointer:coarse) {
+  :root body :is(input,select,textarea) { font-size:16px; }
+  button,a.button,.link,summary { min-height:44px; }
+  button,a.button { min-width:44px; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select { min-height:48px; }
+  .tab-sort-row button { flex-basis:44px;width:44px;height:44px; }
+  .loading-blend-control,.import-sheets label,.toggle { min-height:44px; }
+}
+@media (max-width:850px) {
+  .site { background-attachment:scroll; }
+  .site header { gap:8px;min-height:calc(68px + env(safe-area-inset-top,0px));padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px)); }
+  .site .brand { min-width:0;flex:1;font-size:20px;line-height:1.05;padding:8px 0; }
+  .site .brand>div { min-width:0;overflow-wrap:anywhere; }
+  .site .brand small { font-size:8px;line-height:1.3;letter-spacing:.08em; }
+  .site .brand .site-logo { width:34px;height:34px;flex-basis:34px; }
+  .site .header-navigation { display:none; }
+  .mobile-menu-trigger,.site .admin { display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;margin:0;padding:0;border:1px solid #45413a;border-radius:12px;background:#191815; }
+  .admin-icon { display:block; }
+  .admin-label { display:none; }
+  .site .hero,.site .layout { padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px)); }
+  .site .layout { display:block;padding-top:24px; }
+  .site .layout>aside { display:none; }
+  .site .hero { padding-top:28px;padding-bottom:24px; }
+  .site .hero>div { min-width:0; }
+  .site .hero h1 { font-size:clamp(32px,8vw,46px);line-height:1.05;overflow-wrap:anywhere; }
+  .site .hero .sub { font-size:14px;line-height:1.5; }
+  .site .hero-stats { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:24px;padding-top:18px;border-top:1px solid #ffffff14; }
+  .site .hero-stat,.site .champion-stat { min-width:0;min-height:0; }
+  .site .champion-stat { grid-column:1 / -1; }
+  .site .champion-display { height:auto;min-height:42px; }
+  .site .champion-display strong { overflow-wrap:anywhere; }
+  .site .section-head { display:flex;align-items:flex-start;flex-wrap:wrap;gap:16px; }
+  .site .section-head>div { min-width:0; }
+  .site .section-head h2 { font-size:30px;overflow-wrap:anywhere; }
+  .site .section-head>div:not(:first-child) { display:flex;flex-wrap:wrap;gap:8px;width:100%; }
+  .site .section-head .button.ghost { display:inline-flex; }
+  .site .section-head .button,.site .section-head .danger { display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:10px 12px; }
+  .site .search { gap:10px;padding-inline:12px;font-size:14px; }
+  .site .search input { min-width:0;width:100%;padding-inline:0; }
+  .site .cycle-tabs { display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:4px 2px 12px;scroll-snap-type:x proximity;scroll-padding-inline:2px;overscroll-behavior-x:contain; }
+  .site .cycle-tabs button { flex:0 0 auto;max-width:80vw;min-height:46px;scroll-snap-align:start; }
+  .site .cycle-view>.section-head h2 { font-size:32px; }
+  .site .row { gap:8px;min-height:68px;padding:12px 10px; }
+  .site .lifetime-table .row,.site .category-points-table .row { grid-template-columns:32px minmax(0,1fr) 78px; }
+  .site .row .player-cell,.site .row .player-cell>span { min-width:0; }
+  .site .row strong,.site .row small { overflow-wrap:anywhere; }
+  .site .row .player-cell { gap:8px; }
+  .site .row .points { font-size:14px;font-variant-numeric:tabular-nums; }
+  .site .row.labels { min-height:44px; }
+  /* Keep all battle metrics visible instead of hiding record, points and win rate. */
+  .site .battle-record-table .row { grid-template-columns:32px minmax(0,1fr) auto;grid-template-areas:"rank player record" ". boardpoints rate";gap:6px 8px; }
+  .site .battle-record-table .row>span:nth-child(1) { grid-area:rank; }
+  .site .battle-record-table .row>span:nth-child(2) { grid-area:player; }
+  .site .battle-record-table .row>span:nth-child(3) { grid-area:record;display:block;text-align:right;font-size:12px; }
+  .site .battle-record-table .row>span:nth-child(4) { grid-area:boardpoints;display:block;text-align:left;font-size:12px; }
+  .site .battle-record-table .row>span:nth-child(5) { grid-area:rate;display:block;font-size:12px; }
+  .site .battle-record-table .row:not(.labels)>span:nth-child(5)::before { content:"WR ";color:var(--muted);font-size:10px; }
+  .site .battle-record-table .row.labels { grid-template-areas:"rank player record"; }
+  .site .battle-record-table .row.labels>span:nth-child(n+4) { display:none; }
+  .site .place:not(:has(.pokemon-sprites)) { min-height:110px; }
+  .site .place .place-main { min-height:64px; }
+  .site .place-copy strong { overflow-wrap:anywhere; }
+  .site .place i { float:none;margin:0 0 4px; }
+  .site .timeline article { grid-template-columns:56px minmax(0,1fr);gap:8px 12px;padding:14px 12px; }
+  .site .timeline article>div { min-width:0;overflow-wrap:anywhere; }
+  .site .timeline time { display:block;grid-column:2;font-size:11px;text-align:left; }
+  .site .history-actions { grid-column:2;gap:16px; }
+  .site .history-actions .link { padding-inline:8px; }
+  .site .history-filters { gap:12px; }
+  .site .history-filters label { width:100%; }
+  .site .history-filters input,.site .history-filters select,.site .import-control select,.site .import-filters input,.site .import-filters select { width:100%;min-height:48px;border:1px solid #45413a;border-radius:8px;background:#111110;color:inherit;padding:12px; }
+  .site .backup article { min-width:0;padding:20px; }
+  .site .backup input[type="file"] { max-width:100%; }
+  .site .import-table-wrap { max-width:100%;overscroll-behavior-x:contain; }
+  .site .modal { padding:max(8px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px)); }
+  .site .modal>form,.site .admin-panel { width:100%;max-width:100%;max-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:20px;border-radius:16px; }
+  .site .admin-panel-heading { top:-20px;margin:-20px -20px 20px;padding:12px 20px; }
+  .site .modal .button,.site .modal .danger { min-height:44px;margin:8px 6px 0 0; }
+  .site .admin-panel form { padding:0; }
+  .site .profile-score { grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px 12px; }
+  .site .profile-score b { min-width:0;font-size:22px;overflow-wrap:anywhere; }
+  .site .profile-score b+b { padding:0;border:0; }
+  .site .profile-score small { font-size:10px; }
+  .site .drawer { padding-inline:max(20px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-right,0px)); }
+  .site .record { gap:12px;flex-wrap:wrap; }
+  .site .record b { overflow-wrap:anywhere; }
+  .site .toast { left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));font-size:13px; }
+  .site .pokemon-variant-toggle,.site .quick,.site .loading-control-actions,.site .admin-control-actions { flex-wrap:wrap; }
+  .site .pokecompare-titlebar,.site .pokecompare-admin-setting { flex-wrap:wrap;gap:12px; }
+  .site .pokecompare-highscores .highscore-row:has(.highscore-edit) { grid-template-columns:23px minmax(0,1fr) 38px 44px; }
+  .site .highscore-edit { min-height:44px;width:44px; }
+}
+@media (max-width:360px) {
+  .site .brand { font-size:17px;gap:8px; }
+  .site .players-grid .player-card { grid-template-columns:minmax(0,1fr) 108px; }
+  .site .player-card-pokemon { width:108px;min-width:108px; }
+  .site .player-card-pokemon .pokemon-sprites { grid-template-columns:repeat(3,34px);grid-template-rows:repeat(2,34px);width:106px; }
+  .site .player-card-pokemon .pokemon-sprites.compact .pokemon-slot,.site .player-card-pokemon .pokemon-sprites.compact img { width:34px;height:34px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important; }
+}

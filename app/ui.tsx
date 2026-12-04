@@ -1,6 +1,8 @@
 "use client";
 import Backup from "./backup";
 import CompetitionNavigation from "./competition-navigation";
+import MobileNavigation from "./mobile-navigation";
+import { useScrollLock } from "./use-scroll-lock";
 import { BoardPlacement, CompetitionControls, CycleView, CycleEditor } from "./cycles";
 import { defaultCompetition } from "@/lib/competition";
 import History from "./history";
@@ -589,10 +591,11 @@ const [selectedTransaction,setSelectedTransaction]=useState<any>(null);
 const [pokemonOptions,setPokemonOptions]=useState<string[]>([]);
 const [modal,setModal]=useState<string|null>(null);
 const [editingCycleId,setEditingCycleId]=useState<string|null>(null);
+useScrollLock(Boolean(modal||editingCycleId||(selectedPlayer&&data.players.some(player=>player.id===selectedPlayer.id))));
 useEffect(()=>{
- const escape=(event:KeyboardEvent)=>{if(event.key!=="Escape")return;if(editingCycleId){event.preventDefault();setEditingCycleId(null);}else if(modal){event.preventDefault();setModal(null);}};
+ const escape=(event:KeyboardEvent)=>{if(event.key!=="Escape")return;if(editingCycleId){event.preventDefault();setEditingCycleId(null);}else if(modal){event.preventDefault();setModal(null);}else if(selectedPlayer){event.preventDefault();setSelectedPlayer(null);}};
  document.addEventListener("keydown",escape);return()=>document.removeEventListener("keydown",escape);
-},[modal,editingCycleId]);
+},[modal,editingCycleId,selectedPlayer]);
  const [notice,setNotice]=useState("");
  const [boot,setBoot]=useState<"loading"|"ready"|"error">("loading");
  const [loadingConfig,setLoadingConfig]=useState<LoadingConfig>({image:null,blend:true});
@@ -908,7 +911,7 @@ useEffect(() => {
       box-sizing: border-box;
       width: min(620px, calc(100vw - 32px));
       max-width: calc(100vw - 32px);
-      max-height: calc(100vh - 32px);
+      max-height: calc(100dvh - 32px);
       overflow-y: auto;
     }
     .modal input,
@@ -920,7 +923,7 @@ useEffect(() => {
     .profile-overlay {
       position: fixed;
       inset: 0;
-      z-index: 9999;
+      z-index: 15;
       background: rgba(0,0,0,.42);
     }
     .champion-display {
@@ -965,11 +968,14 @@ useEffect(() => {
     <CompetitionNavigation variant="header" structure={data.competition} categories={data.categories} view={view} selectedBoardId={selectedCategory?.id} onNavigate={navigate} onBoard={chooseBoard}/>
 
 
+    <MobileNavigation structure={data.competition} categories={data.categories} view={view} selectedBoardId={selectedCategory?.id} onNavigate={navigate} onBoard={chooseBoard}/>
+
     <button
      className="admin"
+     aria-label={data.isAdmin?"Admin Controls":"Admin Sign In"}
      onClick={()=>setModal(data.isAdmin?"control":"login")}
     >
-     {data.isAdmin?"Admin Controls":"Admin Sign In"}
+     <svg className="admin-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span className="admin-label">{data.isAdmin?"Admin Controls":"Admin Sign In"}</span>
     </button>
    </header>
 
@@ -1191,7 +1197,7 @@ function Hall({players,query,setQuery,choose,admin,open,title="Hall of Fame",eye
           <button className="button" onClick={()=>open("match")}>Record Battle</button>
         </div>}
       </div>
-      <label className="search">Search<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search by player name or IGN…"/></label>
+      <label className="search">Search<input type="search" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search by player name or IGN…"/></label>
       <div className="podium">
         {players.slice(0,3).map((p:any)=>(
           <article key={p.id} className={`place p${p.rank}`}>
@@ -1227,7 +1233,7 @@ function Players({players,query,setQuery,choose,admin,open}:any){
       <div><p className="eyebrow">ROSTER</p><h2>All Players</h2></div>
       {admin&&<button className="button" onClick={()=>open("player")}>New Player</button>}
     </div>
-    <label className="search">Search<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a trainer…"/></label>
+    <label className="search">Search<input type="search" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a trainer…"/></label>
     <div className="cards players-grid">
       {players.map((p:any)=><button className="player-card" onClick={()=>choose(p)} key={p.id}>
         <span className="player-card-info">
@@ -1412,7 +1418,7 @@ function Category({
   );
 }
 
-function Profile({player,categories,close,admin,open}:any){const records=categories.flatMap((c:any)=>c.records.filter((r:any)=>r.playerId===player.id).map((r:any)=>({...r,category:c.name})));return <div className="profile-overlay" onClick={close}><div className="drawer" onClick={e=>e.stopPropagation()}><button className="x" onClick={close}>×</button><div className="profile-heading"><Avatar player={player} className="avatar-large"/><div><p className="eyebrow">TRAINER PROFILE</p><h2>{player.name}</h2><p className="ign">{player.ign || "No IGN"}</p></div></div><div className="profile-score"><b>#{player.rank||"—"}<small>Overall rank</small></b><b>{player.lifetimePoints??player.points}<small>Lifetime points</small></b><b>{player.hofPoints??player.points}<small>Hall of Fame points</small></b></div><p><strong>Best performance</strong><br/>{player.bestPerformance||"Not recorded yet"}</p><p className="notes">{player.notes}</p>{admin&&<div className="drawer-actions"><button className="button" onClick={()=>open("edit-player")}>Edit Player</button><button className="danger" onClick={()=>open("delete-player")}>Delete Player</button></div>}<h3>Battle Records</h3>{records.length?records.map((r:any)=><article className="record" key={r.id}><b>{r.category}</b><span>#{r.rank} · {r.wins}W / {r.losses}L</span></article>):<p className="muted">No category battles recorded.</p>}</div></div>}
+function Profile({player,categories,close,admin,open}:any){const records=categories.flatMap((c:any)=>c.records.filter((r:any)=>r.playerId===player.id).map((r:any)=>({...r,category:c.name})));return <div className="profile-overlay" onClick={close}><div className="drawer" onClick={e=>e.stopPropagation()}><button className="x" aria-label="Close player profile" onClick={close}>×</button><div className="profile-heading"><Avatar player={player} className="avatar-large"/><div><p className="eyebrow">TRAINER PROFILE</p><h2>{player.name}</h2><p className="ign">{player.ign || "No IGN"}</p></div></div><div className="profile-score"><b>#{player.rank||"—"}<small>Overall rank</small></b><b>{player.lifetimePoints??player.points}<small>Lifetime points</small></b><b>{player.hofPoints??player.points}<small>Hall of Fame points</small></b></div><p><strong>Best performance</strong><br/>{player.bestPerformance||"Not recorded yet"}</p><p className="notes">{player.notes}</p>{admin&&<div className="drawer-actions"><button className="button" onClick={()=>open("edit-player")}>Edit Player</button><button className="danger" onClick={()=>open("delete-player")}>Delete Player</button></div>}<h3>Battle Records</h3>{records.length?records.map((r:any)=><article className="record" key={r.id}><b>{r.category}</b><span>#{r.rank} · {r.wins}W / {r.losses}L</span></article>):<p className="muted">No category battles recorded.</p>}</div></div>}
 
 function Modal({
  type,
@@ -1430,8 +1436,8 @@ function Modal({
   if (type === "control") {
     return (
       <div className="modal">
-        <div className="admin-panel">
-          <h2>Admin Controls</h2>
+        <div className="admin-panel" role="dialog" aria-modal="true" aria-labelledby="admin-controls-title">
+          <div className="admin-panel-heading"><h2 id="admin-controls-title">Admin Controls</h2><button type="button" className="mobile-menu-close" aria-label="Close Admin Controls" onClick={close}>×</button></div>
 
           <CompetitionControls state={data.competition} categories={data.categories} initialized={data.competitionInitialized} reload={reload}/>
           <LoadingControls config={loadingConfig} onSaved={reloadLoading}/>
@@ -1576,7 +1582,7 @@ function Modal({
       }
 
       await api(p?"player.update":"player.create",values);
-    }}><h2>{p?"Edit Player":"New Player"}</h2>{p&&<input type="hidden" name="id" value={p.id}/>}<input name="name" required defaultValue={p?.name} placeholder="Full name"/><input name="ign" defaultValue={p?.ign||""} placeholder="In-game name (optional)"/><input name="points" type="number" defaultValue={p?.lifetimePoints??p?.points??0} placeholder="Lifetime points"/><label className="field-label">Display picture URL (optional)<input name="image" type="url" defaultValue={p?.image?.startsWith("data:image/")?"":(p?.image||"")} placeholder="Image URL"/></label><label className="field-label">Or upload a picture<input name="imageFile" type="file" accept="image/*"/></label><p className="muted">An uploaded picture replaces the URL. Maximum 2 MB.</p><input name="bestPerformance" defaultValue={p?.bestPerformance||""} placeholder="Best performance"/><textarea name="notes" defaultValue={p?.notes||""} placeholder="Private/admin notes"/><button className="button">Save Player</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>
+    }}><h2>{p?"Edit Player":"New Player"}</h2>{p&&<input type="hidden" name="id" value={p.id}/>}<input name="name" required defaultValue={p?.name} placeholder="Full name"/><input name="ign" autoCapitalize="none" autoCorrect="off" defaultValue={p?.ign||""} placeholder="In-game name (optional)"/><input name="points" type="number" defaultValue={p?.lifetimePoints??p?.points??0} placeholder="Lifetime points"/><label className="field-label">Display picture URL (optional)<input name="image" type="url" defaultValue={p?.image?.startsWith("data:image/")?"":(p?.image||"")} placeholder="Image URL"/></label><label className="field-label">Or upload a picture<input name="imageFile" type="file" accept="image/*"/></label><p className="muted">An uploaded picture replaces the URL. Maximum 2 MB.</p><input name="bestPerformance" defaultValue={p?.bestPerformance||""} placeholder="Best performance"/><textarea name="notes" defaultValue={p?.notes||""} placeholder="Private/admin notes"/><button className="button">Save Player</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>
   }
  if(type==="delete-player")return <div className="modal"><form onSubmit={e=>{e.preventDefault();api("player.delete",{id:selected.id})}}><h2>Delete {selected.ign}?</h2><p>This safely removes them from active rankings while keeping historical transactions intact.</p><button className="danger">Confirm deletion</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
 if (type === "category-points") {
