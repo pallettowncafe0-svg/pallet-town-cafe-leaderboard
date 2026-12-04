@@ -38,7 +38,7 @@ async function main() {
   assert.equal(navigation(state).at(-1)?.id, "lifetime");
   await changeCompetition(tx, "cycle.lock", { id: "cycle-1", locked: true });
   state = await readCompetition(tx);
-  assert.equal(hallPoints(state, players[0]), 0); assert.equal(cyclePoints(state, state.cycles[0], players[0]), 100); assert.equal(players[0].points, 100);
+  assert.equal(hallPoints(state, players[0]), 100, "The locked active Hall retains the cycle standings"); assert.equal(cyclePoints(state, state.cycles[0], players[0]), 100); assert.equal(players[0].points, 100);
   await assert.rejects(() => guardCompetitionMutation(tx, "points", { amount: 10 }), /locked/);
   await assert.rejects(() => guardCompetitionMutation(tx, "match.create", { categoryId: "draft" }), /read-only/);
   await assert.rejects(() => guardCompetitionMutation(tx, "player.update", { id: "p1", points: 101 }), /locked/);
@@ -55,7 +55,7 @@ async function main() {
   assert.equal(hallPoints(state, players[0]), 10); assert.equal(hallPoints(state, players[1]), -5);
   assert.equal(cyclePoints(state, state.cycles[0], players[0]), 100);
   await changeCompetition(tx, "cycle.lock", { id: "cycle-1", locked: false });
-  assert.equal(hallPoints(await readCompetition(tx), players[0]), 110);
+  assert.equal(hallPoints(await readCompetition(tx), players[0]), 10, "Unlocking an archive does not add it to the active Hall");
   await assert.rejects(() => guardCompetitionMutation(tx, "category.points", { categoryId: "draft", amount: 1 }), /read-only/);
   await assert.rejects(() => guardCompetitionMutation(tx, "match.delete", { id: "old-match" }), /read-only/);
   await assert.rejects(() => guardCompetitionMutation(tx, "points.update", { id: "old-point" }), /read-only/);

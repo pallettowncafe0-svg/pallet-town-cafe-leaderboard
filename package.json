@@ -13,7 +13,9 @@
     "test:backup": "node --import tsx tests/backup-roundtrip.ts",
     "test:loading-history": "node --import tsx tests/loading-history-regression.ts",
     "test:competition": "node --import tsx tests/competition-regression.ts",
-    "test:board-placement": "node --import tsx tests/board-placement-regression.ts"
+    "test:board-placement": "node --import tsx tests/board-placement-regression.ts",
+    "test:cycle-edit": "node --import tsx tests/cycle-edit-regression.ts",
+    "test:cycle-navigation": "node --import tsx tests/cycle-navigation-regression.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

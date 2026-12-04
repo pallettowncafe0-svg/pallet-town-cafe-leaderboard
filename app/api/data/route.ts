@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/auth";
-import { boardLayout, competitionKey, cycleEditable, cyclePoints, hallPoints, navigation, parseCompetition, standings, standaloneTotals } from "@/lib/competition";
+import { activeCyclePoints, boardLayout, competitionKey, cycleEditable, cyclePoints, navigation, parseCompetition, standings, standaloneTotals } from "@/lib/competition";
 import { rankPlayers, rankRecords } from "@/lib/rankings";
 import { getMediaMetadata, metadataMediaUrl, playerSelect, categorySelect } from "@/lib/leaderboard-data";
 
@@ -106,7 +106,7 @@ export async function GET() {
         : [],
 
       lifetimePoints: player.points,
-      hofPoints: hallPoints(competition,player,standalone.get(player.id)||0),
+      hofPoints: activeCyclePoints(competition,player,standalone.get(player.id)||0),
       lifetimeRank: index + 1,
       rank: index + 1,
     })
@@ -244,7 +244,7 @@ export async function GET() {
 
   const response = NextResponse.json({
     players,
-    hallPlayers: standings(players,player=>hallPoints(competition,{id:player.id,points:player.lifetimePoints},standalone.get(player.id)||0)),
+    hallPlayers: standings(players,player=>activeCyclePoints(competition,{id:player.id,points:player.lifetimePoints},standalone.get(player.id)||0)),
     competition,
     competitionInitialized: !!competitionSetting?.value,
     navigation: navigation(competition),

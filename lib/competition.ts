@@ -3,7 +3,7 @@
 export const competitionKey = "competition_structure";
 export type Cycle = { id: string; name: string; locked: boolean; startedAt: string | null; balances: Record<string, number> | null };
 export type BoardLayout = { cycleId: string | null; groupId: string | null; label: string; order: number };
-export type Competition = { version: 1; currentCycleId: string; cycles: Cycle[]; groups: { id: string; name: string; cycleId: string; order: number }[]; boards: Record<string, BoardLayout>; tabOrder: string[] };
+export type Competition = { version: 1; currentCycleId: string; cycles: Cycle[]; groups: { id: string; name: string; cycleId: string; order: number }[]; boards: Record<string, BoardLayout>; tabOrder: string[]; retiredBalances?: Record<string,number> };
 export const divisions = ["Sinistcha", "Appletun", "Polteageist", "Alcremie"];
 export function defaultCompetition(): Competition {
   return { version: 1, currentCycleId: "cycle-1", cycles: [{ id: "cycle-1", name: "Cycle 1", locked: false, startedAt: null, balances: null }], groups: [], boards: {}, tabOrder: [] };
@@ -12,6 +12,7 @@ export function parseCompetition(value?: string | null): Competition {
   if (!value) return defaultCompetition();
   const state = JSON.parse(value) as Competition;
   if (state.version !== 1 || !Array.isArray(state.cycles) || !state.cycles.length || !state.cycles.some(cycle => cycle.id === state.currentCycleId) || !state.boards || !Array.isArray(state.groups) || !Array.isArray(state.tabOrder)) throw new Error("Invalid competition settings. Restore the saved competition structure before editing points.");
+  if(state.retiredBalances && (typeof state.retiredBalances!=="object"||Array.isArray(state.retiredBalances)||Object.values(state.retiredBalances).some(value=>!Number.isSafeInteger(value))))throw new Error("Invalid preserved cycle balances.");
   const ids = new Set<string>();
   for (const cycle of state.cycles) {
     if (!cycle.id || ids.has(cycle.id) || !cycle.name?.trim() || typeof cycle.locked !== "boolean" || (cycle.startedAt !== null && !Number.isFinite(Date.parse(cycle.startedAt)))) throw new Error("Invalid cycle settings.");
@@ -33,10 +34,13 @@ export function standaloneTotals(state: Competition, transactions: { categoryId:
 }
 export function cyclePoints(state: Competition, cycle: Cycle, player: { id: string; points: number }, standalone = 0): number {
   if (cycle.balances !== null) return cycle.balances[player.id] || 0;
-  return player.points - standalone - state.cycles.reduce((sum, other) => sum + (other.balances?.[player.id] || 0), 0);
+  return player.points - standalone - (state.retiredBalances?.[player.id]||0) - state.cycles.reduce((sum, other) => sum + (other.balances?.[player.id] || 0), 0);
+}
+export function activeCyclePoints(state: Competition, player: {id:string;points:number}, standalone=0) {
+  return cyclePoints(state,state.cycles.find(cycle=>cycle.id===state.currentCycleId)!,player,standalone);
 }
 export function hallPoints(state: Competition, player: { id: string; points: number }, standalone = 0): number {
-  return standalone + state.cycles.filter(cycle => !cycle.locked).reduce((sum, cycle) => sum + cyclePoints(state, cycle, player, standalone), 0);
+  return activeCyclePoints(state, player, standalone);
 }
 export function standings<T extends { id: string; points: number; name: string }>(players: T[], score: (player: T) => number) {
   return players.map(player => ({ ...player, lifetimePoints: player.points, points: score(player) }))
@@ -48,7 +52,7 @@ export function cycleEditable(state: Competition, id: string | null) {
 }
 export function navigation(state: Competition) {
   const entries = [
-    { id: "hall", label: "Hall of Fame" },
+    { id: "hall", label: `Hall of Fame · ${state.cycles.find(cycle=>cycle.id===state.currentCycleId)!.name}` },
     ...state.cycles.map(cycle => ({ id: `cycle:${cycle.id}`, label: `${cycle.name}${cycle.locked ? " · Locked" : ""}` })),
     ...Object.entries(state.boards).filter(([,board])=>board.cycleId===null).sort(([,a],[,b])=>a.order-b.order).map(([id,board])=>({id:`board:${id}`,label:board.label})),
     { id: "players", label: "Players" }, { id: "games", label: "Mini Games" },

@@ -1,7 +1,7 @@
 "use client";
 import Backup from "./backup";
 import CompetitionNavigation from "./competition-navigation";
-import { BoardPlacement, CompetitionControls, CycleView, SeasonView } from "./cycles";
+import { BoardPlacement, CompetitionControls, CycleView, CycleEditor } from "./cycles";
 import { defaultCompetition } from "@/lib/competition";
 import History from "./history";
 import { LoadingScreen, LoadingControls } from "./loading-screen";
@@ -587,7 +587,12 @@ const [selectedCategory,setSelectedCategory]=useState<any>(null);
 const [selectedMatch,setSelectedMatch]=useState<any>(null);
 const [selectedTransaction,setSelectedTransaction]=useState<any>(null);
 const [pokemonOptions,setPokemonOptions]=useState<string[]>([]);
-const [modal,setModal]=useState<string|null>(null);;
+const [modal,setModal]=useState<string|null>(null);
+const [editingCycleId,setEditingCycleId]=useState<string|null>(null);
+useEffect(()=>{
+ const escape=(event:KeyboardEvent)=>{if(event.key!=="Escape")return;if(editingCycleId){event.preventDefault();setEditingCycleId(null);}else if(modal){event.preventDefault();setModal(null);}};
+ document.addEventListener("keydown",escape);return()=>document.removeEventListener("keydown",escape);
+},[modal,editingCycleId]);
  const [notice,setNotice]=useState("");
  const [boot,setBoot]=useState<"loading"|"ready"|"error">("loading");
  const [loadingConfig,setLoadingConfig]=useState<LoadingConfig>({image:null,blend:true});
@@ -682,6 +687,8 @@ useEffect(() => {
 
  const activeCycleId=view.startsWith("cycle:")?view.slice(6):view.startsWith("season:")?data.competition.groups.find(group=>`season:${group.id}`===view)?.cycleId:view==="category"?data.categories.find(board=>board.id===selectedCategory?.id)?.cycleId:null;
  const activeCycle=data.cycles.find(cycle=>cycle.id===activeCycleId);
+ const currentCycle=data.cycles.find(cycle=>cycle.id===data.competition.currentCycleId);
+ const cycleBoard=view==="category"?data.categories.find(board=>board.id===selectedCategory?.id):null;
  const champion=(view==="lifetime"?data.players[0]:activeCycle?activeCycle.players[0]:data.hallPlayers[0]) || null;
  const navigate=(id:string)=>setView(id);
  const chooseBoard=(board:any)=>{setSelectedCategory(board);setView("category");};
@@ -974,7 +981,7 @@ useEffect(() => {
 
      <h1>
       {view==="hall"
-       ?"Hall of Fame"
+       ?`Hall of Fame · ${currentCycle?.name||""}`
        :view==="lifetime"?"Lifetime Points"
        :view.startsWith("season:")?(data.competition.groups.find(group=>`season:${group.id}`===view)?.name||"Season")
        :view.startsWith("cycle:")?(data.cycles.find(c=>`cycle:${c.id}`===view)?.name||"Cycle")
@@ -1035,8 +1042,8 @@ useEffect(() => {
      {view==="hall"&&
       <Hall
        players={data.hallPlayers.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))}
-       title="Hall of Fame"
-       eyebrow="ACTIVE CYCLES & INDEPENDENT BOARDS"
+       title={`Hall of Fame · ${currentCycle?.name||""}`}
+       eyebrow="CURRENT ACTIVE CYCLE"
        query={query}
        setQuery={setQuery}
        choose={choosePlayer}
@@ -1047,12 +1054,10 @@ useEffect(() => {
 
 
      {view==="lifetime"&&<Hall players={filtered} title="Lifetime Points" eyebrow="ALL CYCLES · ALL-TIME TOTAL" query={query} setQuery={setQuery} choose={choosePlayer} admin={data.isAdmin} open={setModal}/>}
-     {view.startsWith("cycle:")&&data.cycles.filter(c=>`cycle:${c.id}`===view).map(cycle=><CycleView key={cycle.id} cycle={cycle} categories={data.categories} structure={data.competition}
-      renderHall={(players,title,eyebrow)=><Hall players={players.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))} title={title} eyebrow={eyebrow} query={query} setQuery={setQuery} choose={choosePlayer} admin={data.isAdmin&&cycle.id===data.competition.currentCycleId&&!cycle.locked} open={setModal}/>}
+     {activeCycle&&<CycleView key={activeCycle.id} cycle={activeCycle} categories={data.categories} structure={data.competition} view={view} selectedBoard={cycleBoard} navigate={navigate} choose={chooseBoard} admin={data.isAdmin} edit={setEditingCycleId}
+      renderHall={(players,title,eyebrow)=><Hall players={players.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))} title={title} eyebrow={eyebrow} query={query} setQuery={setQuery} choose={choosePlayer} admin={data.isAdmin&&activeCycle.id===data.competition.currentCycleId&&!activeCycle.locked} open={setModal}/>}
       renderBoard={category=><Category category={category} players={data.players} choose={choosePlayer} admin={data.isAdmin} open={setModal} setSelectedCategory={setSelectedCategory}/>}
-     />)}
-
-     {view.startsWith("season:")&&data.competition.groups.filter(group=>`season:${group.id}`===view).map(group=><SeasonView key={group.id} group={group} categories={data.categories} choose={chooseBoard}/>)}
+     />}
 
      {view==="players"&&
       <Players
@@ -1082,7 +1087,7 @@ useEffect(() => {
      }
 
 
-     {view==="category"&&selectedCategory&&
+     {view==="category"&&!activeCycle&&selectedCategory&&
       <Category
        category={
         data.categories.find(
@@ -1144,6 +1149,7 @@ useEffect(() => {
    }
 
 
+{editingCycleId&&data.isAdmin&&data.cycles.filter(cycle=>cycle.id===editingCycleId).map(cycle=><CycleEditor key={cycle.id} cycle={cycle} state={data.competition} close={()=>setEditingCycleId(null)} saved={async(deleted:boolean)=>{await load();if(deleted)setView("hall");}}/>)}
 {modal&&
  <Modal
   type={modal}

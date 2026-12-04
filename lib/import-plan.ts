@@ -183,7 +183,7 @@ export async function planImport(before: Snapshot, workbook: XLSX.WorkBook, mode
       }
     }
     if(current.locked)for(const player of after.player){
-      const preserved=structure.cycles.reduce((sum,cycle)=>sum+(cycle.balances?.[player.id]||0),0)+(afterStandalone.get(player.id)||0);
+      const preserved=structure.cycles.reduce((sum,cycle)=>sum+(cycle.balances?.[player.id]||0),0)+(afterStandalone.get(player.id)||0)+(structure.retiredBalances?.[player.id]||0);
       if(player.points!==preserved)throw new Error("Standalone point imports must include matching lifetime totals while the current cycle is locked.");
     }
     warnings.push("Cycle groups, saved standings and locks are preserved. Archived results cannot be changed by import.");

@@ -778,3 +778,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .cycle-status { margin-bottom:20px; }
 @media(max-width:900px) { .header-navigation .cycle-dropdown { position:fixed;top:70px;left:16px;right:16px;width:auto;max-width:none; } }
 @media(max-width:700px) { .layout aside { display:flex; } .layout { grid-template-columns:1fr; } .layout aside { border-right:0;border-bottom:1px solid #ffffff20;padding:0 0 14px; } .sidebar-navigation { display:flex;flex-direction:column; } }
+
+.cycle-editor-fields { border:0;padding:0;min-width:0; }
+.cycle-view>.section-head { align-items:flex-start;gap:16px;flex-wrap:wrap; }
+.cycle-view>.section-head h2 { font-size:38px;margin:0 0 16px;text-transform:uppercase; }
+.cycle-tabs button:focus-visible { outline:2px solid #edca71;outline-offset:3px; }

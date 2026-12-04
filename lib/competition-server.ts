@@ -82,6 +82,16 @@ export async function changeCompetition(tx: any, action: string, payload: any) {
       cycle.balances = Object.fromEntries(players.map((player: any) => [player.id, cyclePoints(state, cycle, player, standalone.get(player.id)||0)]));
     }
   };
+  const activate=async(id:string)=>{
+    const target=state.cycles.find(cycle=>cycle.id===id);
+    if(!target)throw new Error("Choose an existing active cycle.");
+    if(id===state.currentCycleId)return;
+    // Freeze the outgoing cycle before releasing the selected cycle's saved balance.
+    // The live residual then resumes at that cycle's previous total.
+    await snapshot(state.currentCycleId);
+    target.balances=null;target.locked=false;target.startedAt=new Date().toISOString();
+    state.currentCycleId=id;
+  };
   if (action === "initialize") {
     if ((await tx.setting.findUnique({ where: { key: competitionKey } }))?.value) return;
     const initial = defaultCompetition();
@@ -100,7 +110,40 @@ export async function changeCompetition(tx: any, action: string, payload: any) {
     }
     await writeCompetition(tx, initial); return;
   }
-  if (action === "cycle.rename") {
+  if(action==="cycle.update") {
+    const cycle=state.cycles.find(cycle=>cycle.id===payload.id);
+    if(!cycle)throw new Error("Cycle not found.");
+    cycle.name=name(payload.name);
+    if(payload.active===true)await activate(cycle.id);
+    else if(payload.active===false&&cycle.id===state.currentCycleId){
+      if(!payload.replacementCycleId||payload.replacementCycleId===cycle.id)throw new Error("Choose another active cycle before deactivating this one.");
+      await activate(payload.replacementCycleId);
+    }
+  } else if(action==="cycle.activate") {
+    await activate(payload.id);
+  } else if(action==="cycle.delete") {
+    const cycle=state.cycles.find(cycle=>cycle.id===payload.id);
+    if(!cycle)throw new Error("Cycle not found.");
+    if(state.cycles.length===1)throw new Error("Create another cycle before deleting the last cycle.");
+    if(cycle.id===state.currentCycleId){
+      if(!payload.replacementCycleId||payload.replacementCycleId===cycle.id)throw new Error("Choose the replacement active cycle before deleting this cycle.");
+      await activate(payload.replacementCycleId);
+    }
+    const boards=await tx.category.findMany({select:{id:true,name:true}});
+    const members=boards.filter((board:any)=>boardLayout(state,board).cycleId===cycle.id);
+    const ids=new Set(members.map((board:any)=>board.id));
+    const points=await tx.pointTransaction.findMany({select:{categoryId:true,playerId:true,amount:true}});
+    const boardPoints=new Map<string,number>();
+    for(const row of points)if(ids.has(row.categoryId))boardPoints.set(row.playerId,(boardPoints.get(row.playerId)||0)+row.amount);
+    // Detached board awards become standalone. Keep remaining historical awards
+    // outside surviving cycles without editing lifetime totals or ledger rows.
+    state.retiredBalances={...state.retiredBalances};
+    for(const id of new Set([...Object.keys(cycle.balances||{}),...boardPoints.keys()]))state.retiredBalances[id]=(state.retiredBalances[id]||0)+(cycle.balances?.[id]||0)-(boardPoints.get(id)||0);
+    for(const board of members){const layout=boardLayout(state,board);state.boards[board.id]={...layout,cycleId:null,groupId:null};}
+    state.groups=state.groups.filter(group=>group.cycleId!==cycle.id);
+    state.cycles=state.cycles.filter(item=>item.id!==cycle.id);
+    state.tabOrder=state.tabOrder.filter(id=>id!==`cycle:${cycle.id}`);
+  } else if (action === "cycle.rename") {
     const cycle = state.cycles.find(cycle => cycle.id === payload.id);
     if (!cycle) throw new Error("Cycle not found.");
     cycle.name = name(payload.name);
