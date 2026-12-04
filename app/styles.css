@@ -757,8 +757,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .cycle-setting details { margin-top:14px; }
 .tab-sort-row { display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff15; }
 .tab-sort-row span { flex:1;min-width:0;overflow-wrap:anywhere; }
-.tab-sort-row button { width:34px;min-height:34px;cursor:pointer; }
-.tab-sort-row button:disabled { opacity:.3;cursor:default; }
+.tab-sort-row button { display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;padding:0;border:1px solid #9b813f;border-radius:6px;background:#29251a;color:#f5cf71;cursor:pointer; }
+.tab-sort-row button:not(:disabled):hover { background:#443719;color:#fff0b5;border-color:#f5cf71; }
+.tab-sort-row button:focus-visible { outline:2px solid #f5cf71;outline-offset:3px; }
+.tab-sort-row .order-arrow { display:block;flex:none; }
+.tab-sort-row button:disabled { opacity:.4;cursor:default; }
 
 /* Expandable competition hierarchy in the header and Explore sidebar. */
 .competition-navigation { gap:4px; min-width:0; }

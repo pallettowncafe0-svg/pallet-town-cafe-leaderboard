@@ -17,5 +17,7 @@ const division=renderToStaticMarkup(React.createElement(CycleView,{...props,view
 assert.ok(division.includes('BOARD Sinistcha'));assert.ok(division.includes('Mini Tournaments'));assert.ok(division.includes('Alcremie'));assert.ok(division.includes('aria-current="page"'));
 const publicView=renderToStaticMarkup(React.createElement(CycleView,{...props,admin:false,view:'cycle:cycle-1'}));assert.ok(!publicView.includes('Edit Cycle'));
 const dropdown=renderToStaticMarkup(React.createElement(CompetitionNavigation,{structure:state,categories:boards,view:'cycle:cycle-1',onNavigate:()=>{},onBoard:()=>{}}));assert.ok(dropdown.includes('tree-toggle'));assert.ok(dropdown.includes('aria-expanded'));assert.ok(dropdown.includes('Hall of Fame · Cycle 1'));
+assert.ok(!dropdown.includes('>Backup<'),"Backup is hidden in the sidebar");
+const header=renderToStaticMarkup(React.createElement(CompetitionNavigation,{structure:state,categories:boards,view:'hall',variant:'header',onNavigate:()=>{},onBoard:()=>{}}));assert.ok(header.includes('>Backup<'),"Backup remains available in the top navigation");
 const editor=renderToStaticMarkup(React.createElement(CycleEditor,{cycle:state.cycles[0],state,close:()=>{},saved:async()=>{}}));assert.ok(editor.includes('Current active cycle'));assert.ok(editor.includes('Delete Cycle'));assert.ok(editor.includes('Create another cycle before deleting'));
 console.log('Cycle navigation passed: dropdown retained, top board/season/division buttons on all nested screens, selected division, admin edit access and active/delete editor controls.');
