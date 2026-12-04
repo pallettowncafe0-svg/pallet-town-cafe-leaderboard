@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db as database } from "@/lib/db";
+import { attachBoard, competitionLock, guardCompetitionMutation, readCompetition, writeCompetition } from "@/lib/competition-server";
 import { requireAdmin } from "@/lib/auth";
+import { boardLayout, cycleEditable } from "@/lib/competition";
 import { editedImage } from "@/lib/media";
 const date = (value?:string) => value ? new Date(value) : new Date();
 
@@ -51,19 +53,26 @@ const [matches, existingRecords] = await Promise.all([
  }
 }
 
-async function rebuildPlayerPoints(playerId: string, tx: any) {
+async function pointResidual(playerId:string, tx:any) {
+ const [player,rows]=await Promise.all([tx.player.findUniqueOrThrow({where:{id:playerId},select:{points:true}}),tx.pointTransaction.findMany({where:{playerId},select:{amount:true}})]);
+ return player.points-rows.reduce((sum:number,row:any)=>sum+row.amount,0);
+}
+async function rebuildPlayerPoints(playerId: string, tx: any, opening=0) {
+  const state=await readCompetition(tx);
+  const current=state.cycles.find(cycle=>cycle.id===state.currentCycleId)!;
   const transactions = await tx.pointTransaction.findMany({
     where: { playerId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, amount: true },
+    select: { id: true, amount: true, createdAt: true, categoryId: true },
   });
 
-  let total = 0;
+  let total = opening;
 
   for (const transaction of transactions) {
     total += transaction.amount;
 
-    await tx.pointTransaction.update({
+    const archived=(current.startedAt&&new Date(transaction.createdAt)<new Date(current.startedAt))||(transaction.categoryId&&!cycleEditable(state,boardLayout(state,{id:transaction.categoryId,name:""}).cycleId));
+    if(!archived) await tx.pointTransaction.update({
       where: { id: transaction.id },
       data: { newTotal: total },
     });
@@ -81,6 +90,15 @@ function isAdminError(error: unknown) {
 
 export async function POST(request:NextRequest) {
  try { await requireAdmin(); const {action,payload={}}=await request.json();
+  return await database.$transaction(async (tx) => {
+   await competitionLock(tx);
+   await guardCompetitionMutation(tx,action,payload);
+   // Reuse the existing helpers on this single transaction/connection.
+   const db: any = new Proxy(tx, {get(target,prop){
+    if(prop === "$transaction")return async (operations:any) => typeof operations === "function" ? operations(tx) : Promise.all(operations);
+    return Reflect.get(target,prop);
+   }});
+
    if(action==="player.create") { const player=await db.player.create({data:{name:payload.name,ign:payload.ign?.trim() || null,points:Number(payload.points)||0,bestPerformance:payload.bestPerformance||null,notes:payload.notes||null,image:payload.image||null}}); if(player.points) await db.pointTransaction.create({data:{playerId:player.id,amount:player.points,newTotal:player.points,reason:"Starting points",action:"Player created",actor:"Admin"}}); }
 else if(action==="player.update") {
   const existing =
@@ -168,6 +186,8 @@ else if(action==="category.points") {
     }
 
     await db.$transaction(async(tx)=>{
+      const opening=await pointResidual(existing.playerId,tx);
+      const targetOpening=existing.playerId!==payload.playerId?await pointResidual(payload.playerId,tx):opening;
       await tx.pointTransaction.update({
         where:{id:payload.id},
         data:{
@@ -182,10 +202,10 @@ else if(action==="category.points") {
         }
       });
 
-      await rebuildPlayerPoints(existing.playerId,tx);
+      await rebuildPlayerPoints(existing.playerId,tx,opening);
 
       if(existing.playerId!==payload.playerId) {
-        await rebuildPlayerPoints(payload.playerId,tx);
+        await rebuildPlayerPoints(payload.playerId,tx,targetOpening);
       }
     });
   }
@@ -195,17 +215,22 @@ else if(action==="category.points") {
     });
 
     await db.$transaction(async(tx)=>{
+      const opening=await pointResidual(existing.playerId,tx);
       await tx.pointTransaction.delete({
         where:{id:payload.id}
       });
 
-      await rebuildPlayerPoints(existing.playerId,tx);
+      await rebuildPlayerPoints(existing.playerId,tx,opening);
     });
   }
-  else if(action==="category.create") await db.category.create({data:{name:payload.name,description:payload.description||null,image:payload.image||null}});
+  else if(action==="category.create") {
+   const board=await db.category.create({data:{name:payload.name,description:payload.description||null,image:payload.image||null}});
+   await attachBoard(tx,board);
+  }
   else if(action==="category.update") {
     const existing = await db.category.findUniqueOrThrow({where:{id:payload.id}});
     await db.category.update({where:{id:payload.id},data:{name:payload.name,description:payload.description||null,image:editedImage(payload.image, existing.image)}});
+    if(payload.name!==existing.name){const state=await readCompetition(tx);if(state.boards[payload.id]){state.boards[payload.id].label=String(payload.name).trim();await writeCompetition(tx,state);}}
   }
   else if(action==="category.duplicate") {
     const source=await db.category.findUniqueOrThrow({where:{id:payload.id}});
@@ -213,7 +238,8 @@ else if(action==="category.points") {
     if(!name) throw new Error("Enter a board name");
     const existing=await db.category.findUnique({where:{name}});
     if(existing) throw new Error("A battle board with that name already exists");
-    await db.category.create({data:{name,description:source.description||null,image:source.image||null}});
+    const board=await db.category.create({data:{name,description:source.description||null,image:source.image||null}});
+    await attachBoard(tx,board,source.id);
   }
   else if(action==="category.delete") {
   const transactions=await db.pointTransaction.findMany({
@@ -279,6 +305,8 @@ else if(action==="category.points") {
    else if(action==="logo.set") await db.setting.upsert({where:{key:"logo"},create:{key:"logo",value:payload.value},update:{value:payload.value}});
   else throw new Error("Unknown action");
    return NextResponse.json({ok:true});
+  }, {timeout:30000});
   } catch(error) { return NextResponse.json({error:error instanceof Error?error.message:"Action failed"},{status:isAdminError(error)?401:400}); }
 }
+
 

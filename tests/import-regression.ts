@@ -43,7 +43,7 @@ function fakeTx() {
     findMany: async (args: any = {}) => {
       assert.ok(args.select, `Read ${model} requires a projection`);
       assert.ok(!("image" in args.select));
-      if (model === "setting") assert.deepEqual(args.where.key.in, ["pokecompare_highscores", "pokecompare_hide_details"]);
+      if (model === "setting") assert.deepEqual(args.where.key.in, ["pokecompare_highscores", "pokecompare_hide_details", "competition_structure"]);
       return live[model].filter(row => matches(row, args.where)).sort((a: any, b: any) => String(a.id || a.key).localeCompare(String(b.id || b.key))).map(row => Object.fromEntries(Object.keys(args.select).map(key => [key, (row as any)[key]])));
     },
     create: async ({ data }: any) => { writes++; checkData(model, data); (live[model] as any[]).push(data); return data; },
@@ -59,7 +59,7 @@ function fakeTx() {
 function checkData(model: keyof typeof fields, data: any) {
   for (const key of Object.keys(data)) assert.ok((fields[model] as readonly string[]).includes(key), `Unsupported write ${model}.${key}`);
   assert.ok(!("image" in data));
-  if (model === "setting" && data.key) assert.ok(["pokecompare_highscores", "pokecompare_hide_details"].includes(data.key));
+  if (model === "setting" && data.key) assert.ok(["pokecompare_highscores", "pokecompare_hide_details", "competition_structure"].includes(data.key));
 }
 function workbook() {
   const wb = XLSX.utils.book_new();

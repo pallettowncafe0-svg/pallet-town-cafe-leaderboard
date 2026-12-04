@@ -3,6 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
 import * as XLSX from "xlsx";
 import { db } from "@/lib/db";
+import { competitionLock } from "@/lib/competition-server";
 import { requireAdmin } from "@/lib/auth";
 import { applyPlan, digest, planImport, readSnapshot } from "@/lib/import-plan";
 
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
       expectedState = payload.state;
     }
     const result = await db.$transaction(async tx => {
+      if(action === "apply") await competitionLock(tx);
       const before = await readSnapshot(tx);
       const state = digest(before);
       if (expectedState && expectedState !== state) throw new Error("Site data changed since your preview. Generate a new preview to review the latest changes.");

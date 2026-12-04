@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import * as XLSX from "xlsx";
 import { db } from "../lib/db";
 import { applyPlan, fields, models, planImport, type Snapshot } from "../lib/import-plan";
+import { competitionKey, defaultCompetition } from "../lib/competition";
 
 // Export the real route, serialize/re-read the XLSX, then plan against the same
 // database snapshot. Whole-second fixtures would miss the date regressions.
@@ -30,6 +31,7 @@ const rows: Record<string, any[]> = {
   setting: [
     { key: "pokecompare_highscores", value: JSON.stringify(dates.map((date, index) => ({ score: 73 - index, name: "Wren", note: `Note ${index}`, createdAt: date.toISOString() }))) },
     { key: "pokecompare_hide_details", value: "false" },
+    { key: competitionKey, value: JSON.stringify({ ...defaultCompetition(), boards: { c: { cycleId: "cycle-1", groupId: null, label: "Mini Tournaments", order: 0 } } }) },
     { key: "pokecompare_art", value: image },
   ],
 };
@@ -98,6 +100,10 @@ async function main() {
   const populated = structuredClone(before); populated.player[0].hallPokemon = '["Pikachu"]';
   const clear = await planImport(populated, exported, "merge", "clear-lineup", dates[0].getTime());
   assert.ok(clear.preview.changes.some(change => change.fields.some(field => field.field === "hallPokemon" && field.after === "[]")));
+  assert.ok(exported.SheetNames.includes("Competition Structure"));
+  const blank = Object.fromEntries(models.map(model=>[model,[]])) as Snapshot;
+  const restored = await planImport(blank, exported, "merge", "restore", dates[0].getTime());
+  assert.deepEqual(JSON.parse(restored.after.setting.find(row=>row.key===competitionKey)!.value),JSON.parse(before.setting.find(row=>row.key===competitionKey)!.value));
   console.log("Backup round-trip passed: unedited = zero changes; +1 point = exactly one change, across ISO/legacy Excel dates, merge/replace, empty lineups and high-score timestamps. Real edits remain visible.");
 }
 main().finally(() => db.$disconnect());

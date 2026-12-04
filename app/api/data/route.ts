@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/auth";
+import { boardLayout, competitionKey, cycleEditable, cyclePoints, hallPoints, navigation, parseCompetition, standings } from "@/lib/competition";
 import { rankPlayers, rankRecords } from "@/lib/rankings";
 import { getMediaMetadata, metadataMediaUrl, playerSelect, categorySelect } from "@/lib/leaderboard-data";
 
@@ -14,6 +15,7 @@ export async function GET() {
     pokeComparePrivacy,
     categoryTransactions,
     mediaMetadata,
+    competitionSetting,
   ] = await Promise.all([
     db.player.findMany({
       where: { active: true },
@@ -81,8 +83,10 @@ export async function GET() {
       },
     }),
     getMediaMetadata(),
+    db.setting.findUnique({where:{key:competitionKey},select:{value:true}}),
   ]);
 
+  const competition = parseCompetition(competitionSetting?.value);
   const mediaByKey = new Map(mediaMetadata.map(item => [`${item.type}:${item.id}`, item]));
   const imageURL = (type: string, id: string) => metadataMediaUrl(mediaByKey.get(`${type}:${id}`));
   const publicPlayer = (player: any) => ({
@@ -100,6 +104,9 @@ export async function GET() {
         ? JSON.parse(player.hallPokemon)
         : [],
 
+      lifetimePoints: player.points,
+      hofPoints: hallPoints(competition,player),
+      lifetimeRank: index + 1,
       rank: index + 1,
     })
   );
@@ -189,6 +196,11 @@ export async function GET() {
 
     return {
       ...category,
+      displayName: boardLayout(competition,category).label,
+      cycleId: boardLayout(competition,category).cycleId,
+      groupId: boardLayout(competition,category).groupId,
+      sortOrder: boardLayout(competition,category).order,
+      readOnly: !cycleEditable(competition,boardLayout(competition,category).cycleId),
 
       /*
        * Board images can also be large.
@@ -231,6 +243,11 @@ export async function GET() {
 
   const response = NextResponse.json({
     players,
+    hallPlayers: standings(players,player=>hallPoints(competition,{id:player.id,points:player.lifetimePoints})),
+    competition,
+    competitionInitialized: !!competitionSetting?.value,
+    navigation: navigation(competition),
+    cycles: competition.cycles.map(cycle=>({...cycle,players:standings(players.filter(player=>cycle.balances===null||Object.prototype.hasOwnProperty.call(cycle.balances,player.id)),player=>cyclePoints(competition,cycle,{id:player.id,points:player.lifetimePoints}))})),
     categories,
     history: history.map(entry => ({
       ...entry,
@@ -268,3 +285,4 @@ export async function GET() {
 
   return response;
 }
+

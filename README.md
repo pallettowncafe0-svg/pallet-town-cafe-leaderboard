@@ -75,3 +75,16 @@ The initial page fetches only GIF version metadata from `/api/loading`; GIF byte
 History provides Points & Matches, Points only, and Matches only search. Each section shows its latest 10 entries, with older entries behind an expandable section and a Load 10 More button. `/api/history` searches all records by player name/IGN, category, point reason/action/admin or match notes; integer searches also match point changes and totals. It fetches only ten entries plus a pagination lookahead per type, with no image columns or embedded image data. Existing admin edit/delete controls are retained.
 
 Validation: `npm run test:loading-history` uses synthetic delegates to verify paging, searches beyond the previous 100-entry limit, upload authorization/validation, GIF preservation/removal, and cache headers.
+
+
+## Manual point cycles and nested draft divisions
+
+All existing boards and points belong to Cycle 1. The existing Draft League board is renamed Draft League · Season 1 without changing its ID, history, roster or images. Draft League · Season 2 groups four independent boards: Sinistcha, Appletun, Polteageist and Alcremie. Each cycle opens to its own Hall of Fame with its boards/seasons inside. The main Hall of Fame sums only unlocked cycles; Lifetime Points is a separate tab (last by default), and player cards show both lifetime and main Hall of Fame points.
+
+Admin Controls → Cycles, Seasons & Tabs supports cycle renaming, manual lock/unlock, new-cycle rollover, creating future seasons/divisions and ordering main tabs, cycle sections and division boards. No cycle timer is used.
+
+Cycle snapshots live in the existing Setting row `competition_structure`; Player.points remains the authoritative lifetime total. The open cycle's total is lifetime minus all saved prior-cycle balances. Rollover saves balances for every player (including inactive players) and opens a zero-point cycle. Locking excludes the saved balance from the main Hall of Fame; unlocking an archived cycle includes it again without reopening its results for editing. A locked current cycle can be unlocked before further play, or followed by a manually created cycle. This preserves imported totals and general awards that do not have a board transaction.
+
+Archived-cycle boards and histories are read-only. Admin actions, imports and rollovers share a transaction advisory lock so concurrent awards cannot straddle a snapshot. Excel backups include a chunked Competition Structure sheet. Import preserves existing cycle structure/locks, can restore it into an unconfigured database, and rejects edits to archived points/results. New imported boards are assigned to the current open cycle. All image protections remain in force.
+
+Initial setup is the idempotent data-only `deploy/supabase/initialize-cycles.sql`, or the admin Set Up Cycle 1 & Season 2 action on an unconfigured database. Neither changes schema nor resets points. Test with `npm run test:competition` in addition to the existing media/import/backup suites.

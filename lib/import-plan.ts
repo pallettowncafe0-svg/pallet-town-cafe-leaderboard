@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { simulateWorkbook } from "./import-workbook";
+import { boardLayout, competitionKey, cycleEditable, parseCompetition } from "./competition";
 
 // This allowlist is also used for database reads and writes. Media fields and
 // unrelated settings cannot enter an import plan, even through a legacy workbook.
@@ -17,7 +18,7 @@ export type Model = keyof typeof fields;
 export type Entity = Record<string, any>;
 export type Snapshot = Record<Model, Entity[]>;
 export const models = Object.keys(fields) as Model[];
-const settingKeys = ["pokecompare_highscores", "pokecompare_hide_details"];
+const settingKeys = ["pokecompare_highscores", "pokecompare_hide_details", competitionKey];
 const primary = (model: Model) => model === "setting" ? "key" : "id";
 const allowed = (model: Model, row: Entity): Entity => Object.fromEntries(
   fields[model].filter(field => row[field] !== undefined).map(field => [field, row[field]])
@@ -110,6 +111,16 @@ export type ImportPlan = { changes: Change[]; counts: Record<"add" | "change" | 
 export async function planImport(before: Snapshot, workbook: XLSX.WorkBook, mode: "merge" | "replace", seed: string, reviewedAt: number) {
   const { tx, state: after } = memory(before, seed);
   const { warnings } = await simulateWorkbook(tx, workbook, mode, reviewedAt);
+  const structureBefore = before.setting.find(row => row.key === competitionKey)?.value;
+  if (structureBefore) {
+    const structure = parseCompetition(structureBefore);
+    for (const board of after.category.filter(board => !before.category.some(old => old.id === board.id))) {
+      if (!cycleEditable(structure, structure.currentCycleId)) throw new Error("Open an unlocked cycle before importing new boards.");
+      structure.boards[board.id] = { cycleId: structure.currentCycleId, groupId: null, label: board.name, order: Object.keys(structure.boards).length };
+    }
+    const setting = after.setting.find(row => row.key === competitionKey)!;
+    setting.value = JSON.stringify(structure);
+  }
   // PostgreSQL constraints should never be discovered only after confirmation.
   for (const [model, field] of [["player", "ign"], ["category", "name"]] as const) {
     const seen = new Set<string>();
@@ -154,6 +165,21 @@ export async function planImport(before: Snapshot, workbook: XLSX.WorkBook, mode
       changes.push({ model, id, label: label(model, current || previous!, current ? after : before), action,
         fields: changed.map(field => ({ field, before: previous?.[field] ?? null, after: current?.[field] ?? null })) });
     }
+  }
+  if (structureBefore) {
+    const structure = parseCompetition(after.setting.find(row=>row.key===competitionKey)?.value||structureBefore);
+    const current = structure.cycles.find(cycle => cycle.id === structure.currentCycleId)!;
+    for (const change of changes) {
+      const previous = before[change.model].find(row => (row.id || row.key) === change.id);
+      const next = after[change.model].find(row => (row.id || row.key) === change.id);
+      if (change.model === "player" && change.fields.some(field => field.field === "points") && !cycleEditable(structure, current.id)) throw new Error("Import would change points in a locked cycle. Open a new cycle first.");
+      if (["match", "categoryRecord", "pointTransaction"].includes(change.model)) {
+        for (const row of [previous, next].filter(Boolean)) {
+          if (!cycleEditable(structure, current.id) || (row!.categoryId && !cycleEditable(structure, boardLayout(structure, { id: row!.categoryId, name: "" }).cycleId)) || (change.model === "pointTransaction" && current.startedAt && new Date(row!.createdAt) < new Date(current.startedAt))) throw new Error("Import would modify locked or archived cycle results. Exclude those sheets or keep their records unchanged.");
+        }
+      }
+    }
+    warnings.push("Cycle groups, saved standings and locks are preserved. Archived results cannot be changed by import.");
   }
   if (mode === "replace") warnings.unshift("Only selected match/point history sheets replace their histories. Players and categories absent from the file are kept.");
   warnings.unshift("All existing images and image settings are preserved. Image columns in older backups are ignored.");

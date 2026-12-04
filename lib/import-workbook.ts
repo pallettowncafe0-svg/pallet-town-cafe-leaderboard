@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { competitionKey, parseCompetition } from "./competition";
 import type { ImportMemory } from "./import-plan";
 type Row = Record<string, unknown>;
 function text(value: unknown) {
@@ -114,6 +115,7 @@ export async function simulateWorkbook(tx: ImportMemory, workbook: XLSX.WorkBook
         if (Array.isArray(parsed)) originalScores = parsed;
     } catch { /* Invalid stored scores are replaced by the reviewed rows. */ }
     const hasSheet = (...names: string[]) => workbook.SheetNames.some(name => names.map(key).includes(key(name)));
+    const competitionRows = getSheet(workbook,["Competition Structure"]);
     const lifetimeRows = getSheet(workbook, ["Lifetime Leaderboard"]);
     const pointRows = getSheet(workbook, ["Point History"]);
     const categoryRows = getSheet(workbook, ["Category Leaderboards"]);
@@ -122,7 +124,7 @@ export async function simulateWorkbook(tx: ImportMemory, workbook: XLSX.WorkBook
     const highScoreRows = getSheet(workbook, ["PokéCompare High Scores", "PokeCompare High Scores"]);
     const settingsRows = getSheet(workbook, ["PokéCompare Settings", "PokeCompare Settings"]);
     const categorySettingsRows = getSheet(workbook, ["Category Settings", "Battle Board Settings"]);
-    const supportedCount = ["Lifetime Leaderboard", "Point History", "Category Leaderboards", "Match History", "Pokemon Records", "PokéCompare High Scores", "PokeCompare High Scores", "PokéCompare Settings", "PokeCompare Settings", "Category Settings", "Battle Board Settings"].filter(name => hasSheet(name)).length;
+    const supportedCount = ["Competition Structure", "Lifetime Leaderboard", "Point History", "Category Leaderboards", "Match History", "Pokemon Records", "PokéCompare High Scores", "PokeCompare High Scores", "PokéCompare Settings", "PokeCompare Settings", "Category Settings", "Battle Board Settings"].filter(name => hasSheet(name)).length;
     if (!supportedCount) {
         throw new Error(`No supported backup sheets were found. Found: ${workbook.SheetNames.join(", ") || "none"}.`);
     }
@@ -241,7 +243,12 @@ export async function simulateWorkbook(tx: ImportMemory, workbook: XLSX.WorkBook
     const categories = await tx.category.findMany();
     const categoryByName = new Map(categories.map((category) => [category.name.toLowerCase(), category]));
     const ensureCategory = async (nameValue: string, id = "") => {
-        const name = nameValue.trim();
+        const importedName = nameValue.trim();
+        // Backups exported before cycles called Season 1 simply Draft League.
+        // Resolve that legacy name to the preserved board instead of creating
+        // a duplicate or moving historical matches to a new category ID.
+        const seasonOne = categories.find(category => category.name === "Draft League · Season 1");
+        const name = /^draft league$/i.test(importedName) && seasonOne ? seasonOne.name : importedName;
         if (!name)
             return undefined;
         const byId = id ? categories.find(category => category.id === id) : undefined;
@@ -471,5 +478,10 @@ export async function simulateWorkbook(tx: ImportMemory, workbook: XLSX.WorkBook
             create: { key: "pokecompare_hide_details", value: JSON.stringify(hideHighScoreDetails) },
             update: { value: JSON.stringify(hideHighScoreDetails) },
         });
+    if(competitionRows.length && !(await tx.setting.findMany({where:{key:competitionKey}})).length) {
+        const value = competitionRows.sort((a,b)=>number(a.part)-number(b.part)).map(row=>String(row.data??"")).join("");
+        parseCompetition(value);
+        await tx.setting.create({data:{key:competitionKey,value}});
+    }
     return { skippedMatches, warnings: Array.from(skippedMatchReasons) };
 }

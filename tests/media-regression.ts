@@ -54,6 +54,8 @@ function project(value: any, args: any = {}): any {
 (db.category as any).findUnique = async ({ where }: any) => where.id === "c1" ? category : null;
 
 async function main() {
+  (db as any).$executeRaw = async () => 0;
+  (db as any).$transaction = async (callback: any) => callback(db);
   let observedDBBytes = 0;
   for (const model of ["player","category","pointTransaction","match"]) {
     const delegate = (db as any)[model];

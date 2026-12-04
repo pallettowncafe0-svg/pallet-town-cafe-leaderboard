@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { db } from "@/lib/db";
+import { competitionKey } from "@/lib/competition";
 import { requireAdmin } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ export async function GET() {
   try {
     await requireAdmin();
 
-    const [players, categories, transactions, matches, records, highScoreSetting, pokeComparePrivacySetting] = await Promise.all([
+    const [players, categories, transactions, matches, records, highScoreSetting, pokeComparePrivacySetting, competitionSetting] = await Promise.all([
       db.player.findMany({ select: { id: true, name: true, ign: true, points: true, bestPerformance: true, hallPokemon: true, createdAt: true, updatedAt: true }, where: { active: true }, orderBy: [{ points: "desc" }, { name: "asc" }] }),
       db.category.findMany({ select: { id: true, name: true, description: true, records: { where: { player: { active: true } }, select: { wins: true, losses: true, player: { select: { name: true } } } } }, orderBy: { name: "asc" } }),
       db.pointTransaction.findMany({ select: { id: true, createdAt: true, amount: true, newTotal: true, reason: true, action: true, actor: true, player: { select: { name: true } }, category: { select: { name: true } } }, orderBy: { createdAt: "desc" } }),
@@ -37,6 +38,7 @@ export async function GET() {
       db.categoryRecord.findMany({ where: { player: { active: true } }, select: { id: true, pokemon: true, category: { select: { name: true } }, player: { select: { name: true, ign: true } } }, orderBy: { category: { name: "asc" } } }),
       db.setting.findUnique({ where: { key: "pokecompare_highscores" } }),
       db.setting.findUnique({ where: { key: "pokecompare_hide_details" } }),
+      db.setting.findUnique({ where: { key: competitionKey }, select:{value:true} }),
     ]);
 
     const lifetime = players.map((player, index) => ({
@@ -159,6 +161,12 @@ export async function GET() {
     addSheet("PokéCompare Settings", [{
       "Hide High Score Details": hideHighScoreDetails ? "Yes" : "No",
     }]);
+
+    if(competitionSetting?.value) {
+      const parts:Record<string,unknown>[]=[];
+      for(let index=0;index<competitionSetting.value.length;index+=30000)parts.push({Part:parts.length+1,Data:competitionSetting.value.slice(index,index+30000)});
+      addSheet("Competition Structure",parts);
+    }
 
     const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "buffer", compression: true });
     const filename = `ptc-leaderboard-backup-${new Date().toISOString().slice(0, 10)}.xlsx`;

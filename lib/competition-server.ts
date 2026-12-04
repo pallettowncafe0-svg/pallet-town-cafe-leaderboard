@@ -1,0 +1,136 @@
+import { randomUUID } from "node:crypto";
+import { boardLayout, competitionKey, cycleEditable, cyclePoints, defaultCompetition, divisions, navigation, parseCompetition, type Competition } from "./competition";
+
+export async function readCompetition(tx: any): Promise<Competition> {
+  return parseCompetition((await tx.setting.findUnique({ where: { key: competitionKey }, select: { value: true } }))?.value);
+}
+export async function writeCompetition(tx: any, state: Competition) {
+  parseCompetition(JSON.stringify(state));
+  const value = JSON.stringify(state);
+  await tx.setting.upsert({ where: { key: competitionKey }, create: { key: competitionKey, value }, update: { value } });
+}
+export async function competitionLock(tx: any) {
+  // Every points/history edit, import and cycle rollover takes the same lock.
+  // A concurrent award cannot slip between the snapshot and the new cycle.
+  if (typeof tx.$executeRaw === "function") await tx.$executeRaw`SELECT pg_advisory_xact_lock(61204, 1)`;
+}
+export async function attachBoard(tx: any, board: { id: string; name: string }, source?: string) {
+  const state = await readCompetition(tx);
+  const current = state.cycles.find(cycle => cycle.id === state.currentCycleId)!;
+  if (!cycleEditable(state, current.id)) throw new Error("Open a new cycle before creating a board.");
+  state.boards[board.id] = { cycleId: current.id, groupId: null, label: board.name, order: Object.keys(state.boards).length };
+  if (source && state.boards[source]?.cycleId === current.id) state.boards[board.id].groupId = state.boards[source].groupId;
+  await writeCompetition(tx, state);
+}
+export async function guardCompetitionMutation(tx: any, action: string, payload: any) {
+  const state = await readCompetition(tx);
+  const assertOpen = () => { if (!cycleEditable(state, state.currentCycleId)) throw new Error("The current cycle is locked. Unlock it or manually create a new cycle first."); };
+  const assertBoard = (id: string) => { if (!cycleEditable(state, boardLayout(state, { id, name: "" }).cycleId)) throw new Error("This board belongs to a locked or archived cycle and is read-only."); };
+  if (["points", "category.points", "category.create", "category.duplicate"].includes(action)) assertOpen();
+  if (action === "player.create" && Number(payload.points)) assertOpen();
+  if (action === "player.update") {
+    const existing = await tx.player.findUniqueOrThrow({ where: { id: payload.id }, select: { points: true } });
+    if (Number(payload.points) !== existing.points) assertOpen();
+  }
+  if (["category.points", "match.create"].includes(action)) assertBoard(payload.categoryId);
+  if (action === "category.delete") assertBoard(payload.id);
+  if (action === "pokemon.set" && payload.boardId !== "hall") assertBoard(payload.boardId);
+  if (["match.update", "match.delete"].includes(action)) {
+    const match = await tx.match.findUniqueOrThrow({ where: { id: payload.id }, select: { categoryId: true } });
+    assertBoard(match.categoryId);
+    if (action === "match.update") assertBoard(payload.categoryId);
+  }
+  if (["points.update", "points.delete"].includes(action)) {
+    assertOpen();
+    const point = await tx.pointTransaction.findUniqueOrThrow({ where: { id: payload.id }, select: { categoryId: true, createdAt: true } });
+    if (point.categoryId) assertBoard(point.categoryId);
+    const current = state.cycles.find(cycle => cycle.id === state.currentCycleId)!;
+    if (current.startedAt && new Date(point.createdAt) < new Date(current.startedAt)) throw new Error("An archived point transaction is read-only.");
+  }
+}
+const name = (value: unknown) => {
+  const result = String(value || "").trim();
+  if (!result || result.length > 100) throw new Error("Enter a name between 1 and 100 characters.");
+  return result;
+};
+export async function changeCompetition(tx: any, action: string, payload: any) {
+  const state = await readCompetition(tx);
+  const snapshot = async (id: string) => {
+    const cycle = state.cycles.find(cycle => cycle.id === id)!;
+    if (cycle.balances === null) {
+      const players = await tx.player.findMany({ select: { id: true, points: true } });
+      cycle.balances = Object.fromEntries(players.map((player: any) => [player.id, cyclePoints(state, cycle, player)]));
+    }
+  };
+  if (action === "initialize") {
+    if ((await tx.setting.findUnique({ where: { key: competitionKey } }))?.value) return;
+    const initial = defaultCompetition();
+    const boards = await tx.category.findMany({ select: { id: true, name: true } });
+    for (const [order, board] of boards.entries()) {
+      const label = /^draft league$/i.test(board.name.trim()) ? "Draft League · Season 1" : board.name;
+      if (label !== board.name) await tx.category.update({ where: { id: board.id }, data: { name: label } });
+      initial.boards[board.id] = { cycleId: "cycle-1", groupId: null, label, order };
+    }
+    const groupId = randomUUID();
+    initial.groups.push({ id: groupId, name: "Draft League · Season 2", cycleId: "cycle-1", order: 1 });
+    for (const [order, division] of divisions.entries()) {
+      const fullName = `Draft League · Season 2 · ${division}`;
+      const board = await tx.category.upsert({ where: { name: fullName }, create: { name: fullName }, update: {} });
+      initial.boards[board.id] = { cycleId: "cycle-1", groupId, label: division, order };
+    }
+    await writeCompetition(tx, initial); return;
+  }
+  if (action === "cycle.rename") {
+    const cycle = state.cycles.find(cycle => cycle.id === payload.id);
+    if (!cycle) throw new Error("Cycle not found.");
+    cycle.name = name(payload.name);
+  } else if (action === "cycle.lock") {
+    const cycle = state.cycles.find(cycle => cycle.id === payload.id);
+    if (!cycle || typeof payload.locked !== "boolean") throw new Error("Invalid cycle lock.");
+    if (payload.locked) { await snapshot(cycle.id); cycle.locked = true; }
+    else { cycle.locked = false; if (cycle.id === state.currentCycleId) cycle.balances = null; }
+  } else if (action === "cycle.create") {
+    const cycleName = name(payload.name);
+    if (state.cycles.some(cycle => cycle.name.toLowerCase() === cycleName.toLowerCase())) throw new Error("A cycle with that name already exists.");
+    const previous = state.cycles.find(cycle => cycle.id === state.currentCycleId)!;
+    await snapshot(previous.id);
+    if (payload.lockPrevious !== false) previous.locked = true;
+    const id = randomUUID();
+    state.cycles.push({ id, name: cycleName, locked: false, startedAt: new Date().toISOString(), balances: null });
+    state.currentCycleId = id;
+  } else if (action === "tabs.order") {
+    const ids = navigation(state).map(item => item.id);
+    if (!Array.isArray(payload.ids) || payload.ids.length !== ids.length || new Set(payload.ids).size !== ids.length || payload.ids.some((id: string) => !ids.includes(id))) throw new Error("Tab order must contain each tab exactly once.");
+    state.tabOrder = payload.ids;
+  } else if (action === "group.create") {
+    if (!cycleEditable(state, state.currentCycleId)) throw new Error("Open an unlocked cycle before creating a season.");
+    const groupName = name(payload.name);
+    const labels = String(payload.divisions || "").split(/[,\n]/).map(item => item.trim()).filter(Boolean);
+    if (!labels.length || labels.length > 32 || new Set(labels.map(label => label.toLowerCase())).size !== labels.length) throw new Error("Enter 1–32 different division names.");
+    const id = randomUUID();
+    state.groups.push({ id, name: groupName, cycleId: state.currentCycleId, order: state.groups.length });
+    for (const [order, label] of labels.entries()) {
+      const board = await tx.category.create({ data: { name: `${state.cycles.find(cycle => cycle.id === state.currentCycleId)!.name} · ${groupName} · ${name(label)}` } });
+      state.boards[board.id] = { cycleId: state.currentCycleId, groupId: id, label, order };
+    }
+  } else if (action === "group.rename") {
+    const group = state.groups.find(group => group.id === payload.id);
+    if (!group) throw new Error("Season not found."); group.name = name(payload.name);
+  } else if (action === "boards.order") {
+    if (!Array.isArray(payload.ids) || new Set(payload.ids).size !== payload.ids.length) throw new Error("Invalid board order.");
+    for (const [order, id] of payload.ids.entries()) {
+      if (!state.boards[id]) throw new Error("Board not found."); state.boards[id].order = order;
+    }
+  } else if (action === "sections.order") {
+    if (!Array.isArray(payload.ids) || new Set(payload.ids).size !== payload.ids.length) throw new Error("Invalid section order.");
+    for (const [order,id] of payload.ids.entries()) {
+      if (id.startsWith("group:")) {
+        const group=state.groups.find(group=>`group:${group.id}`===id);
+        if(!group)throw new Error("Season not found."); group.order=order;
+      } else {
+        if(!state.boards[id]||state.boards[id].groupId)throw new Error("Board not found."); state.boards[id].order=order;
+      }
+    }
+  } else throw new Error("Unknown competition action.");
+  await writeCompetition(tx, state);
+}

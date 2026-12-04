@@ -1,12 +1,14 @@
 "use client";
 import Backup from "./backup";
+import { CompetitionControls, CycleView } from "./cycles";
+import { defaultCompetition } from "@/lib/competition";
 import History from "./history";
 import { LoadingScreen, LoadingControls } from "./loading-screen";
 import type { LoadingConfig } from "@/lib/loading";
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 type HighScore={score:number;name:string;note:string;createdAt:string};
-type Data={players:any[];categories:any[];history:any[];matches:any[];background:string|null;logo:string|null;isAdmin:boolean;pokeCompareHighScores:HighScore[];pokeCompareArt:string|null;pokeCompareHideDetails:boolean};
-const empty:Data={players:[],categories:[],history:[],matches:[],background:null,logo:null,isAdmin:false,pokeCompareHighScores:[],pokeCompareArt:null,pokeCompareHideDetails:false};
+type Data={competition:any;competitionInitialized:boolean;cycles:any[];navigation:any[];hallPlayers:any[];players:any[];categories:any[];history:any[];matches:any[];background:string|null;logo:string|null;isAdmin:boolean;pokeCompareHighScores:HighScore[];pokeCompareArt:string|null;pokeCompareHideDetails:boolean};
+const empty:Data={competition:defaultCompetition(),competitionInitialized:false,cycles:[],navigation:[],hallPlayers:[],players:[],categories:[],history:[],matches:[],background:null,logo:null,isAdmin:false,pokeCompareHighScores:[],pokeCompareArt:null,pokeCompareHideDetails:false};
 const fmt=(value:string)=>new Date(value).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
 const initials=(player:any)=>String(player?.ign||player?.name||"?").replace(/[^a-z0-9]/gi,"").slice(0,2).toUpperCase()||"?";
 function Avatar({
@@ -677,7 +679,7 @@ useEffect(() => {
   [data.players,query]
  );
 
- const champion=data.players[0] || null;
+ const champion=(view==="lifetime"?data.players[0]:data.hallPlayers[0]) || null;
  const stats={
   points:Number(champion?.points||0),
   battles:data.matches.length
@@ -949,14 +951,7 @@ useEffect(() => {
     </button>
 
     <nav>
-     {[
-      ["hall","Hall of Fame"],
-      ["battle","Battle Leaderboards"],
-      ["players","Players"],
-      ["games","Mini Games"],
-      ["history","History"],
-      ["backup","Backup"]
-     ].map(([id,label])=>
+     {data.navigation.map(({id,label})=>
       <button
        key={id}
        className={view===id?"active":""}
@@ -979,11 +974,13 @@ useEffect(() => {
    <section className="hero">
 
     <div>
-     <p className="eyebrow">THE LIFETIME RANKINGS</p>
+     <p className="eyebrow">{view==="lifetime"?"ALL-TIME POINTS":"COMPETITIVE RANKINGS"}</p>
 
      <h1>
       {view==="hall"
        ?"Hall of Fame"
+       :view==="lifetime"?"Lifetime Points"
+       :view.startsWith("cycle:")?(data.cycles.find(c=>`cycle:${c.id}`===view)?.name||"Cycle")
        :view==="battle"
         ?"Battle Leaderboards"
         :view==="games"
@@ -1026,42 +1023,9 @@ useEffect(() => {
 
     <aside>
 
-     <p>EXPLORE</p>      <button
-        className={view === "hall" ? "active" : ""}
-        onClick={() => setView("hall")}
-      >
-        Hall of Fame
-      </button>
-
-      <button
-        className={view === "games" ? "active" : ""}
-        onClick={() => setView("games")}
-      >
-        MINI GAME · Higher or Lower
-      </button>
-
-      {data.categories.map((c) => (
-        <button
-          key={c.id}
-          className={
-            view === "category" && selectedCategory?.id === c.id
-              ? "active"
-              : ""
-          }
-          onClick={() => {
-            setSelectedCategory(c);
-            setView("category");
-          }}
-        >
-          BATTLE · {c.name}
-        </button>
-      ))}
-
-      {data.isAdmin && (
-        <button onClick={() => setModal("category")}>
-          + Create Category
-        </button>
-      )}
+     <p>EXPLORE</p>
+      {data.navigation.map(tab=><button key={tab.id} className={view===tab.id?"active":""} onClick={()=>setView(tab.id)}>{tab.label}</button>)}
+      {data.isAdmin&&<button onClick={()=>setModal("category")}>+ Create Board in Current Cycle</button>}
 
       <div className="aside-rule" />
 
@@ -1072,7 +1036,9 @@ useEffect(() => {
 
      {view==="hall"&&
       <Hall
-       players={filtered}
+       players={data.hallPlayers.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))}
+       title="Hall of Fame"
+       eyebrow="POINTS FROM UNLOCKED CYCLES"
        query={query}
        setQuery={setQuery}
        choose={choosePlayer}
@@ -1081,6 +1047,12 @@ useEffect(() => {
       />
      }
 
+
+     {view==="lifetime"&&<Hall players={filtered} title="Lifetime Points" eyebrow="ALL CYCLES · ALL-TIME TOTAL" query={query} setQuery={setQuery} choose={choosePlayer} admin={data.isAdmin} open={setModal}/>}
+     {view.startsWith("cycle:")&&data.cycles.filter(c=>`cycle:${c.id}`===view).map(cycle=><CycleView key={cycle.id} cycle={cycle} categories={data.categories} structure={data.competition}
+      renderHall={(players,title,eyebrow)=><Hall players={players.filter(p=>(String(p.name||"")+String(p.ign||"")).toLowerCase().includes(query.toLowerCase()))} title={title} eyebrow={eyebrow} query={query} setQuery={setQuery} choose={choosePlayer} admin={data.isAdmin&&cycle.id===data.competition.currentCycleId&&!cycle.locked} open={setModal}/>}
+      renderBoard={category=><Category category={category} players={data.players} choose={choosePlayer} admin={data.isAdmin} open={setModal} setSelectedCategory={setSelectedCategory}/>}
+     />)}
 
      {view==="players"&&
       <Players
@@ -1199,13 +1171,13 @@ useEffect(() => {
   </main>
  );
 }
-function Hall({players,query,setQuery,choose,admin,open}:any){
+function Hall({players,query,setQuery,choose,admin,open,title="Hall of Fame",eyebrow="POINTS FROM UNLOCKED CYCLES"}:any){
   return (
     <>
       <div className="section-head">
         <div>
-          <p className="eyebrow">PERMANENT STANDINGS</p>
-          <h2>Lifetime Leaderboard</h2>
+          <p className="eyebrow">{eyebrow}</p>
+          <h2>{title}</h2>
         </div>
         {admin&&<div>
           <button className="button ghost" onClick={()=>open("pokemon")}>Set Pokémon</button>
@@ -1255,7 +1227,7 @@ function Players({players,query,setQuery,choose,admin,open}:any){
         <span className="player-card-info">
           <strong>{p.name}</strong>
           <small>{p.ign || "No IGN"}</small>
-          <b>{p.points} pts</b>
+          <b>{p.lifetimePoints??p.points} lifetime pts</b><small>{p.hofPoints??p.points} Hall of Fame pts</small>
         </span>
         <span className="player-card-avatar"><Avatar player={p}/></span>
         {p.hallPokemon?.length ? <span className="player-card-pokemon"><PokemonSprites pokemon={p.hallPokemon} compact/></span> : null}
@@ -1282,11 +1254,11 @@ function Category({
       <div className="section-head">
         <div>
           <p className="eyebrow">INDEPENDENT W/L RANKING</p>
-          <h2>{category.name}</h2>
-          <p className="muted">{category.description}</p>
+          <h2>{category.displayName||category.name}</h2>
+          <p className="muted">{category.description}</p>{category.readOnly&&<p className="cycle-locked">Archived cycle · results are read-only.</p>}
         </div>
 
-        {admin && (
+        {admin && !category.readOnly && (
           <div>
             <button
               className="button ghost"
@@ -1433,7 +1405,7 @@ function Category({
   );
 }
 
-function Profile({player,categories,close,admin,open}:any){const records=categories.flatMap((c:any)=>c.records.filter((r:any)=>r.playerId===player.id).map((r:any)=>({...r,category:c.name})));return <div className="profile-overlay" onClick={close}><div className="drawer" onClick={e=>e.stopPropagation()}><button className="x" onClick={close}>×</button><div className="profile-heading"><Avatar player={player} className="avatar-large"/><div><p className="eyebrow">TRAINER PROFILE</p><h2>{player.name}</h2><p className="ign">{player.ign || "No IGN"}</p></div></div><div className="profile-score"><b>#{player.rank||"—"}<small>Overall rank</small></b><b>{player.points}<small>Lifetime points</small></b></div><p><strong>Best performance</strong><br/>{player.bestPerformance||"Not recorded yet"}</p><p className="notes">{player.notes}</p>{admin&&<div className="drawer-actions"><button className="button" onClick={()=>open("edit-player")}>Edit Player</button><button className="danger" onClick={()=>open("delete-player")}>Delete Player</button></div>}<h3>Battle Records</h3>{records.length?records.map((r:any)=><article className="record" key={r.id}><b>{r.category}</b><span>#{r.rank} · {r.wins}W / {r.losses}L</span></article>):<p className="muted">No category battles recorded.</p>}</div></div>}
+function Profile({player,categories,close,admin,open}:any){const records=categories.flatMap((c:any)=>c.records.filter((r:any)=>r.playerId===player.id).map((r:any)=>({...r,category:c.name})));return <div className="profile-overlay" onClick={close}><div className="drawer" onClick={e=>e.stopPropagation()}><button className="x" onClick={close}>×</button><div className="profile-heading"><Avatar player={player} className="avatar-large"/><div><p className="eyebrow">TRAINER PROFILE</p><h2>{player.name}</h2><p className="ign">{player.ign || "No IGN"}</p></div></div><div className="profile-score"><b>#{player.rank||"—"}<small>Overall rank</small></b><b>{player.lifetimePoints??player.points}<small>Lifetime points</small></b><b>{player.hofPoints??player.points}<small>Hall of Fame points</small></b></div><p><strong>Best performance</strong><br/>{player.bestPerformance||"Not recorded yet"}</p><p className="notes">{player.notes}</p>{admin&&<div className="drawer-actions"><button className="button" onClick={()=>open("edit-player")}>Edit Player</button><button className="danger" onClick={()=>open("delete-player")}>Delete Player</button></div>}<h3>Battle Records</h3>{records.length?records.map((r:any)=><article className="record" key={r.id}><b>{r.category}</b><span>#{r.rank} · {r.wins}W / {r.losses}L</span></article>):<p className="muted">No category battles recorded.</p>}</div></div>}
 
 function Modal({
  type,
@@ -1454,6 +1426,7 @@ function Modal({
         <div className="admin-panel">
           <h2>Admin Controls</h2>
 
+          <CompetitionControls state={data.competition} categories={data.categories} initialized={data.competitionInitialized} reload={reload}/>
           <LoadingControls config={loadingConfig} onSaved={reloadLoading}/>
 
           <h3>Custom Background</h3>
@@ -1596,7 +1569,7 @@ function Modal({
       }
 
       await api(p?"player.update":"player.create",values);
-    }}><h2>{p?"Edit Player":"New Player"}</h2>{p&&<input type="hidden" name="id" value={p.id}/>}<input name="name" required defaultValue={p?.name} placeholder="Full name"/><input name="ign" defaultValue={p?.ign||""} placeholder="In-game name (optional)"/><input name="points" type="number" defaultValue={p?.points||0} placeholder="Starting points"/><label className="field-label">Display picture URL (optional)<input name="image" type="url" defaultValue={p?.image?.startsWith("data:image/")?"":(p?.image||"")} placeholder="Image URL"/></label><label className="field-label">Or upload a picture<input name="imageFile" type="file" accept="image/*"/></label><p className="muted">An uploaded picture replaces the URL. Maximum 2 MB.</p><input name="bestPerformance" defaultValue={p?.bestPerformance||""} placeholder="Best performance"/><textarea name="notes" defaultValue={p?.notes||""} placeholder="Private/admin notes"/><button className="button">Save Player</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>
+    }}><h2>{p?"Edit Player":"New Player"}</h2>{p&&<input type="hidden" name="id" value={p.id}/>}<input name="name" required defaultValue={p?.name} placeholder="Full name"/><input name="ign" defaultValue={p?.ign||""} placeholder="In-game name (optional)"/><input name="points" type="number" defaultValue={p?.lifetimePoints??p?.points??0} placeholder="Lifetime points"/><label className="field-label">Display picture URL (optional)<input name="image" type="url" defaultValue={p?.image?.startsWith("data:image/")?"":(p?.image||"")} placeholder="Image URL"/></label><label className="field-label">Or upload a picture<input name="imageFile" type="file" accept="image/*"/></label><p className="muted">An uploaded picture replaces the URL. Maximum 2 MB.</p><input name="bestPerformance" defaultValue={p?.bestPerformance||""} placeholder="Best performance"/><textarea name="notes" defaultValue={p?.notes||""} placeholder="Private/admin notes"/><button className="button">Save Player</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>
   }
  if(type==="delete-player")return <div className="modal"><form onSubmit={e=>{e.preventDefault();api("player.delete",{id:selected.id})}}><h2>Delete {selected.ign}?</h2><p>This safely removes them from active rankings while keeping historical transactions intact.</p><button className="danger">Confirm deletion</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
 if (type === "category-points") {
@@ -1878,8 +1851,8 @@ if(type==="edit-category") {
   }
 if(type==="duplicate-category") { const c=selected; return <div className="modal"><form onSubmit={e=>submit(e,"category.duplicate")}><h2>Duplicate Battle Board</h2><p className="muted">Creates a new empty board using this board's name, description, and image. Matches, points, and standings are not copied.</p><input name="id" type="hidden" value={c?.id||""}/><input name="name" required defaultValue={`${c?.name||""} Copy`} placeholder="New board name"/><button className="button">Duplicate Board</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>}
 if(type==="delete-category")return <div className="modal"><form onSubmit={e=>{e.preventDefault();api("category.delete",{id:selected.id})}}><h2>Delete Battle Category?</h2><p className="muted">This will permanently delete the current battle category and its battle records.</p><button className="button danger">Delete Category</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
- if(type==="match")return <div className="modal"><form onSubmit={e=>submit(e,"match.create")}><h2>Record Battle</h2><label>Battle board<select name="categoryId" required value={matchCategoryTarget} onChange={e=>setMatchCategoryTarget(e.target.value)}><option value="">Select battle board</option>{data.categories.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><select name="winnerId" required><option value="">Winner</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select><select name="loserId" required><option value="">Loser</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select><input name="playedAt" type="date"/><textarea name="notes" placeholder="Match notes (optional)"/><button className="button">Record Battle</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
-  if(type==="edit-match"){const m=selected;return <div className="modal"><form onSubmit={e=>submit(e,"match.update")}><h2>Edit Battle</h2><input type="hidden" name="id" value={m.id}/><label>Battle category<select name="categoryId" required defaultValue={m.categoryId}>{data.categories.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Winner<select name="winnerId" required defaultValue={m.winnerId}><option value="">Select winner</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select></label><label>Loser<select name="loserId" required defaultValue={m.loserId}><option value="">Select loser</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select></label><label>Date played<input name="playedAt" type="date" required defaultValue={new Date(m.playedAt).toISOString().slice(0,10)}/></label><textarea name="notes" defaultValue={m.notes||""} placeholder="Match notes (optional)"/><button className="button">Save Battle</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>}
+ if(type==="match")return <div className="modal"><form onSubmit={e=>submit(e,"match.create")}><h2>Record Battle</h2><label>Battle board<select name="categoryId" required value={matchCategoryTarget} onChange={e=>setMatchCategoryTarget(e.target.value)}><option value="">Select battle board</option>{data.categories.filter((c:any)=>!c.readOnly).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><select name="winnerId" required><option value="">Winner</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select><select name="loserId" required><option value="">Loser</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select><input name="playedAt" type="date"/><textarea name="notes" placeholder="Match notes (optional)"/><button className="button">Record Battle</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
+  if(type==="edit-match"){const m=selected;return <div className="modal"><form onSubmit={e=>submit(e,"match.update")}><h2>Edit Battle</h2><input type="hidden" name="id" value={m.id}/><label>Battle category<select name="categoryId" required defaultValue={m.categoryId}>{data.categories.filter((c:any)=>!c.readOnly).map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Winner<select name="winnerId" required defaultValue={m.winnerId}><option value="">Select winner</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select></label><label>Loser<select name="loserId" required defaultValue={m.loserId}><option value="">Select loser</option>{data.players.map((p:any)=><option key={p.id} value={p.id}>{p.name} / {p.ign || "No IGN"}</option>)}</select></label><label>Date played<input name="playedAt" type="date" required defaultValue={new Date(m.playedAt).toISOString().slice(0,10)}/></label><textarea name="notes" defaultValue={m.notes||""} placeholder="Match notes (optional)"/><button className="button">Save Battle</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>}
   if(type==="delete-match")return <div className="modal"><form onSubmit={e=>{e.preventDefault();api("match.delete",{id:selected.id})}}><h2>Delete this battle?</h2><p>This removes the recorded match and rebuilds the category standings from the remaining match history.</p><button className="danger">Confirm deletion</button><button type="button" className="link" onClick={close}>Cancel</button></form></div>;
  if (type === "pokemon") {
     return (

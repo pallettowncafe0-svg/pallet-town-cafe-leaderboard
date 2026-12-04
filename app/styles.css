@@ -743,3 +743,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .history-older summary { cursor: pointer; color: #d7b153; font-weight: 600; }
 .history-older[open] summary { margin-bottom: 18px; }
 @media(max-width:600px) { .history-filters { align-items: stretch; } .history-filters label { width: 100%; } .history-filters label:first-child { min-width: 0; } }
+
+/* Cycles and nested season divisions */
+.cycle-tabs { display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 26px; }
+.cycle-tabs button { padding:10px 16px;border:1px solid #d7b15350;border-radius:9px;background:#ffffff08;color:inherit;cursor:pointer; }
+.cycle-tabs button.active { background:#d7b15320;border-color:#d7b153;color:#edca71; }
+.division-tabs { margin-top:10px; }
+.cycle-locked { color:#d7b153; }
+.competition-controls { border-bottom:1px solid #ffffff20;padding-bottom:24px;margin-bottom:24px; }
+.competition-controls fieldset { border:0;padding:0;min-width:0; }
+.competition-controls form { display:grid;gap:10px;margin:12px 0 22px; }
+.cycle-setting { padding:14px;border:1px solid #ffffff25;border-radius:12px;margin:12px 0; }
+.cycle-setting details { margin-top:14px; }
+.tab-sort-row { display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #ffffff15; }
+.tab-sort-row span { flex:1;min-width:0;overflow-wrap:anywhere; }
+.tab-sort-row button { width:34px;min-height:34px;cursor:pointer; }
+.tab-sort-row button:disabled { opacity:.3;cursor:default; }
