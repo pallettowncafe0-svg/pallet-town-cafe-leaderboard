@@ -276,6 +276,14 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
   const [submitting,setSubmitting]=useState(false);
   const [timeLeft,setTimeLeft]=useState(10);
   const [editingHighScore,setEditingHighScore]=useState<number|null>(null);
+  const [compactGame,setCompactGame]=useState(false);
+  useEffect(()=>{
+    const media=window.matchMedia("(max-width: 850px)");
+    const update=()=>setCompactGame(media.matches);update();
+    media.addEventListener("change",update);return()=>media.removeEventListener("change",update);
+  },[]);
+  // Only the fixed mobile play panel owns scrolling; desktop retains its normal page layout.
+  useScrollLock(compactGame&&started);
   const [editName,setEditName]=useState("");
   const [editNote,setEditNote]=useState("");
 
@@ -439,8 +447,8 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
   };
 
   return (
-    <div className="pokecompare-page">
-      <div className="pokecompare-main">
+    <div className={`pokecompare-page${started?" is-playing":""}${gameOver?" is-game-over":""}`}>
+      <div className={`pokecompare-main${started?" is-playing":""}${gameOver?" is-game-over":""}`} aria-label="PokéCompare game">
         <div className="pokecompare-titlebar">
           <div>
             <p className="eyebrow">ARCADE MINI GAME</p>
@@ -466,8 +474,9 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
           </article>
         ) : (
           <>
+            <div className="game-round-status">
             <div className={`pokecompare-timer${timeLeft<=3?" urgent":""}`}>
-              TIME <b>{timeLeft}</b>
+              <span>TIME</span> <b aria-label={`${timeLeft} seconds remaining`}>{timeLeft}</b>
             </div>
 
             <div className="game-question">
@@ -476,10 +485,12 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
               <span>{next&&current?`HIGHER OR LOWER THAN ${gameDisplayName(current.name).toUpperCase()}?`:""}</span>
             </div>
 
+            </div>
+
             <div className="higher-lower-board">
               <article className="game-pokemon current-pokemon">
                 <span className="game-card-label">CURRENT</span>
-                {current?.sprite&&<img src={current.sprite} alt={gameDisplayName(current.name)}/>} 
+                <div className="game-pokemon-art">{current?.sprite&&<img src={current.sprite} alt={gameDisplayName(current.name)}/>}</div> 
                 <h3>{gameDisplayName(current?.name||"")}</h3>
                 <div className="game-types">{current?.types.map(type=><span key={type}>{type}</span>)}</div>
                 <b>{current&&formatValue(current,metric.key)}</b>
@@ -491,13 +502,13 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
                 <span className="game-card-label">NEXT</span>
                 {next ? (
                   <>
-                    {next.sprite&&<img src={next.sprite} alt={gameDisplayName(next.name)}/>} 
+                    <div className="game-pokemon-art">{next.sprite&&<img src={next.sprite} alt={gameDisplayName(next.name)}/>}</div> 
                     <h3>{gameDisplayName(next.name)}</h3>
                     <div className="game-types">{next.types.map(type=><span key={type}>{type}</span>)}</div>
                     <b>{revealed ? formatValue(next,metric.key) : "?"}</b>
                   </>
                 ) : (
-                  <div className="game-hidden-pokemon">?</div>
+                  <div className="game-pokemon-art"><div className="game-hidden-pokemon">?</div></div>
                 )}
               </article>
             </div>
@@ -517,8 +528,8 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
                   <form className="highscore-entry" onSubmit={submitHighScore}>
                     <p>NEW HIGH SCORE — ENTER YOUR NAME</p>
                     <div className="highscore-fields">
-                      <input value={playerName} onChange={event=>setPlayerName(event.target.value.slice(0,16))} maxLength={16} required placeholder="Name / initials" />
-                      <input value={playerNote} onChange={event=>setPlayerNote(event.target.value.slice(0,24))} maxLength={24} placeholder="Message (optional)" />
+                      <input aria-label="High score name" enterKeyHint="next" autoComplete="nickname" value={playerName} onChange={event=>setPlayerName(event.target.value.slice(0,16))} maxLength={16} required placeholder="Name / initials" />
+                      <input aria-label="High score message" enterKeyHint="done" value={playerNote} onChange={event=>setPlayerNote(event.target.value.slice(0,24))} maxLength={24} placeholder="Message (optional)" />
                     </div>
                     <button className="button" disabled={submitting}>{submitting?"SAVING…":"SAVE SCORE"}</button>
                   </form>
@@ -547,7 +558,7 @@ function HigherLowerGame({highScores,onScoresChange,art,isAdmin,hideHighScoreDet
         )}
       </div>
 
-      <aside className="pokecompare-highscores">
+      <aside className="pokecompare-highscores" aria-label="PokéCompare high scores">
         <div className="highscore-marquee">HIGH SCORES</div>
         <div className="highscore-subtitle">TOP 10 · POKÉCOMPARE</div>
         <div className="highscore-list">
@@ -725,7 +736,7 @@ useEffect(() => {
 
  if(boot!=="ready")return <LoadingScreen key={loadingConfig.image||"default"} config={loadingConfig} error={boot==="error"} retry={()=>void startLoading()}/>;
  return (
-  <main className="site" style={background}>
+  <main className={`site${view==="games"?" games-view":""}`} style={background}>
    <style>{`
     input[type="date"]::-webkit-calendar-picker-indicator {
       filter: invert(1) brightness(0.8);
